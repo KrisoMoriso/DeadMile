@@ -21,7 +21,7 @@ template <class T, int N> struct Pool {
 };
 enum Kind { Walker, Runner, Heavy, Bomber };
 struct Zombie {
-    float x, y, r, speed, flash;
+    float x = 0, y = 0, r, speed, flash;
     int hp, maxHp, type, id;
     float entryX = 0;
     float previousX = x, previousY = y;
