@@ -5,6 +5,7 @@
 /buildlog.txt
 *.keystore
 *.jks
+/.signing/
 keystore.properties
 .DS_Store
 /build

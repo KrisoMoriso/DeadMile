@@ -1,6 +1,14 @@
 plugins { alias(libs.plugins.android.application) }
 
+val licenseAssetsDir = layout.buildDirectory.dir("generated/licenseAssets")
+val licenseAssets = tasks.register<Sync>("copyLicenseAssets") {
+    from(rootProject.file("LICENSE"), rootProject.file("NOTICE"))
+    into(licenseAssetsDir)
+}
+tasks.named("preBuild") { dependsOn(licenseAssets) }
+
 android {
+    sourceSets.getByName("main").assets.srcDir(licenseAssetsDir.get().asFile)
     namespace = "me.krisomoriso.zombies"
     compileSdk = 37
     ndkVersion = "28.2.13676358"

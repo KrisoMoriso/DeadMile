@@ -4,6 +4,12 @@
 
 Dead Mile is a playable prototype built with C++20, the Android NDK and OpenGL ES 3.0. It runs in portrait on Android 8.0 or later. No accounts, network permissions, ads, analytics or in-app purchases.
 
+## Download
+
+[Download the latest signed APK](https://github.com/KrisoMoriso/DeadMile/releases/latest) from GitHub Releases. Open the APK on Android and allow installation from the app you used to open it if prompted. You can turn that permission off again after installation.
+
+Install newer releases over the existing release to keep local records. Development builds use a different signing key. Android cannot install a release over a debug build, and uninstalling removes local saves.
+
 ## Two ways to survive
 
 Both modes use 20-second waves and save separate best scores and highest waves on the device.
@@ -41,7 +47,11 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -W -n me.krisomoriso.zombies/.MainActivity
 ```
 
-Updating an installed copy requires the same signing certificate. The project reuses `.gradle/android/debug.keystore` when present. Keep signing keys private. Release APKs are unsigned.
+Updating an installed copy requires the same signing certificate. The project reuses `.gradle/android/debug.keystore` when present. Keep signing keys private. Gradle produces an unsigned release APK. The maintainer signs it separately before publishing on GitHub.
+
+## License
+
+Copyright © 2026 KrisoMoriso. Dead Mile is distributed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). See [NOTICE](NOTICE) for attribution and warranty information. Each GitHub release links to the source used to build its APK.
 
 ## Architecture
 
