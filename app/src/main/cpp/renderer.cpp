@@ -1,0 +1,457 @@
+#include "renderer.h"
+#include <GLES3/gl3.h>
+#include <android/log.h>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+namespace mile {
+namespace {
+using Color = unsigned;
+constexpr Color ink = 0x101928, white = 0xfff4da, lime = 0xc4f659, red = 0xff525a, sky = 0x55e6ef,
+                gold = 0xffc457, muted = 0x91abb9, panel = 0x24364a;
+struct Quad {
+    float x, y, w, h;
+    uint32_t color;
+};
+constexpr int capacity = 32768;
+Quad batch[capacity];
+int count;
+float offset;
+GLuint program, buffer, vao;
+GLint extent;
+GLuint shader(GLenum kind, const char *src) {
+    auto s = glCreateShader(kind);
+    glShaderSource(s, 1, &src, nullptr);
+    glCompileShader(s);
+    GLint ok;
+    glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
+    if (!ok) {
+        char msg[512];
+        glGetShaderInfoLog(s, sizeof msg, nullptr, msg);
+        __android_log_print(ANDROID_LOG_ERROR, "DeadMile", "%s", msg);
+    }
+    return s;
+}
+void rect(float x, float y, float w, float h, Color c, int alpha = 255) {
+    if (count < capacity)
+        batch[count++] = {x + offset, y, w, h, c | (unsigned(alpha) << 24)};
+}
+void box(float x, float y, float w, float h, Color c, int a = 255) {
+    rect(x - w / 2, y - h / 2, w, h, c, a);
+}
+// Five columns per glyph, low bit at the top. Merge adjacent lit pixels.
+constexpr char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-%.:/";
+constexpr unsigned char font[][5] = {
+    {126, 9, 9, 9, 126},   {127, 73, 73, 73, 54}, {62, 65, 65, 65, 34},   {127, 65, 65, 34, 28},
+    {127, 73, 73, 73, 65}, {127, 9, 9, 9, 1},     {62, 65, 73, 73, 122},  {127, 8, 8, 8, 127},
+    {65, 65, 127, 65, 65}, {32, 64, 65, 63, 1},   {127, 8, 20, 34, 65},   {127, 64, 64, 64, 64},
+    {127, 2, 12, 2, 127},  {127, 4, 8, 16, 127},  {62, 65, 65, 65, 62},   {127, 9, 9, 9, 6},
+    {62, 65, 81, 33, 94},  {127, 9, 25, 41, 70},  {70, 73, 73, 73, 49},   {1, 1, 127, 1, 1},
+    {63, 64, 64, 64, 63},  {31, 32, 64, 32, 31},  {127, 32, 24, 32, 127}, {99, 20, 8, 20, 99},
+    {3, 4, 120, 4, 3},     {97, 81, 73, 69, 67},  {62, 81, 73, 69, 62},   {0, 66, 127, 64, 0},
+    {98, 81, 73, 73, 70},  {34, 65, 73, 73, 54},  {24, 20, 18, 127, 16},  {39, 69, 69, 69, 57},
+    {62, 73, 73, 73, 48},  {1, 113, 9, 5, 3},     {54, 73, 73, 73, 54},   {6, 73, 73, 73, 62},
+    {8, 8, 62, 8, 8},      {8, 8, 8, 8, 8},       {67, 35, 16, 76, 66},   {0, 96, 96, 0, 0},
+    {0, 54, 54, 0, 0},     {32, 16, 8, 4, 2}};
+void text(float x, float y, const char *str, float s, Color c, float weight = .16f) {
+    x -= (6 * std::strlen(str) - 1) * s * .5f;
+    y -= 3.5f * s;
+    for (; *str; ++str, x += 6 * s) {
+        auto glyph = std::strchr(alphabet, *str);
+        if (!glyph)
+            continue;
+        auto &bits = font[glyph - alphabet];
+        for (int j = 0; j < 7; j++) {
+            int first = -1;
+            for (int i = 0; i <= 5; i++) {
+                if (i < 5 && (bits[i] & (1 << j))) {
+                    if (first < 0)
+                        first = i;
+                } else if (first >= 0) {
+                    rect(x + s * first, y + s * j, s * (i - first + weight), s * (1 + weight), c);
+                    first = -1;
+                }
+            }
+        }
+    }
+}
+template <typename... T>
+void label(float x, float y, float s, Color c, const char *fmt, T... args) {
+    char buf[64];
+    std::snprintf(buf, sizeof buf, fmt, args...);
+    text(x, y, buf, s, c);
+}
+void road(float h, float time) {
+    rect(-6, 0, 372, h, 0x182637);
+    rect(19, 0, 322, h, 0x394659);
+    rect(30, 0, 300, h, 0x323d50);
+    float scroll = std::fmod(time * 52, 96.f);
+    for (float y = scroll - 96; y < h; y += 96) {
+        for (int x : {94, 179, 264})
+            rect(x, y, 3, 33, 0x566173);
+        for (int x : {9, 346}) {
+            rect(x - 2, y, 9, 76, 0x485166);
+            rect(x, y, 5, 42, 0xff854e);
+            rect(x, y + 47, 5, 8, gold);
+        }
+        for (int x : {23, 334})
+            rect(x, y, 3, 84, 0xebc174);
+        rect(41, y + 43, 17, 2, 0x283449);
+        rect(58, y + 45, 7, 2, 0x283449);
+        rect(293, y + 79, 18, 3, 0x3c495e);
+    }
+}
+void zombie(float x, float y, int type, float s, bool hit, float stride) {
+    Color skin = hit ? white : type == 1 ? 0xff8a59 : type == 2 ? 0xb59af4 : 0x9ed75e;
+    Color coat = hit ? white : type == 2 ? 0x704c91 : type == 1 ? 0xa63748 : 0x417e65;
+    if (type == Bomber && !hit) {
+        skin = 0xff4056;
+        coat = 0x9c1838;
+    }
+    auto part = [&](float a, float b, float w, float h, Color c) {
+        box(x + a * s, y + b * s, w * s, h * s, c);
+    };
+    part(0, 8, 21, 9, 0x20283a);
+    for (int k : {-1, 1})
+        part(k * 4, 9 + k * stride, 5, 7, ink);
+    part(0, 3, 20, 13, ink);
+    part(0, 3, 17, 10, coat);
+    for (int k : {-1, 1})
+        part(k * 9, 7 - k * stride, 4, 7, skin);
+    part(0, -4, 16, 15, ink);
+    part(0, -5, 13, 12, skin);
+    part(-1, -10, 10, 2, hit ? white : 0xd9ed99);
+    part(0, -3, 13, 4, ink);
+    for (int k : {-1, 1})
+        part(k * 3.5f, -3, 3, 2, type == 2 ? red : gold);
+    part(0, 1, 5, 2, ink);
+    if (type == 2) {
+        part(0, -10, 17, 4, gold);
+        part(-3, -10, 3, 4, ink);
+    }
+    if (type == Bomber) {
+        part(0, 6, 12, 8, ink);
+        part(0, 6, 8, 6, red);
+        part(0, 6, 3, 4, white);
+        part(0, -12, 4, 4, gold);
+    }
+    if (type == 1)
+        part(0, 4, 10, 2, gold);
+}
+void hero(float x, float y, float pulse, int tier) {
+    box(x, y + 12, 32, 10, ink);
+    for (int k : {-1, 1}) {
+        box(x + k * 7, y + 11, 8, 10, 0x101928);
+        box(x + k * 11, y, 9, 13, sky);
+    }
+    box(x, y, 23, 22, ink);
+    box(x, y + 6, 21, 6, 0x247897);
+    box(x, y + 5, 9, 3, gold);
+    Color trim = tier == 4 ? red : tier == 3 ? gold : sky;
+    if (tier > 1) {
+        box(x, y - 15, 10 + tier * 5, 10, ink);
+        box(x, y - 16, 8 + tier * 5, 4, trim);
+    }
+    for (int i = 0; i < tier; i++) {
+        float bx = x + (i - (tier - 1) * .5f) * 8;
+        float tip = y - 24 - tier * 2 + std::abs(bx - x) * .35f;
+        box(bx, (tip + y - 10) * .5f, 8, y - 10 - tip, ink);
+        box(bx, tip + 4, 4, 10, 0x597687);
+        box(bx, tip, 6, 4, trim);
+        if (pulse > 0) {
+            box(bx, tip - 5, 10, 4, gold);
+            box(bx, tip - 5, 4, 11, white);
+        }
+    }
+    box(x, y - 5, 20, 17, white);
+    box(x, y - 7, 20, 7, 0x17425c);
+    box(x - 3, y - 8, 11, 3, sky);
+    box(x, y + 1, 4, 4, 0xff8741);
+}
+void gate(float x, float y, int id, Color c, bool hot) {
+    box(x, y, 152, 57, ink, 175);
+    for (int k : {-1, 1})
+        box(x + k * 75, y, 3, 59, c);
+    box(x, y + 28, 152, hot ? 5 : 2, c);
+    box(x, y - 20, 152, 17, c);
+    text(x, y - 20, labels[id], 1.65f, ink);
+    text(x, y + 2, perks[id], 1.92f, white);
+    text(x, y + 17, costs[id], 1.32f, id == 3 ? lime : 0xff9b8a);
+    if (hot)
+        for (int i = 0; i < 3; i++)
+            box(x, y + 33 + i * 2, 11 - i * 4, 2, c);
+}
+void button(float y, const char *title, bool main = false) {
+    box(180, y + 4, 252, 46, 0x060f1b);
+    box(180, y, 252, 46, main ? lime : panel);
+    rect(54, y - 23, 252, 2, main ? 0xe8ff91 : 0x40556a);
+    text(180, y, title, 2.25f, main ? ink : white);
+}
+void records(const Game &g, float y) {
+    label(103, y, 1.55f, gold, "BEST %06d", g.best);
+    if (g.bestWave)
+        label(254, y, 1.55f, sky, "BEST WAVE %d", g.bestWave);
+    else
+        text(254, y, "BEST WAVE -", 1.55f, sky);
+}
+void menu(Game &g) {
+    float m = g.center();
+    if (g.screen == Screen::Settings) {
+        text(180, m - 149, "SETTINGS", 4, sky);
+        button(m - 65, g.sound ? "SOUND    ON" : "SOUND    OFF");
+        button(m - 6, g.effects ? "EFFECTS  ON" : "EFFECTS  OFF");
+        button(m + 53, g.battery ? "30 FPS  ECO" : "60 FPS  FULL");
+        button(m + 136, "BACK", true);
+        return;
+    }
+    if (g.screen == Screen::Home) {
+        // Banded sunset, skyline, and the last stretch of highway.
+        for (int j = -22; j <= 22; j++) {
+            float r = std::sqrt(484.f - j * j) * 4;
+            box(180, m - 148 + j * 4, 2 * r, j < 0 ? 4 : 3, j < 0 ? gold : 0xff7753);
+        }
+        for (int i = 0; i < 18; i++) {
+            int h = 22 + (i * 47) % 63;
+            rect(i * 20, m - 75 - h, 21, h, 0x203449);
+            rect(i * 20 + 5, m - 84 - h, 3, 13, 0x203449);
+            for (int j = 12; j < h; j += 11)
+                rect(i * 20 + 5, m - 75 - j, 5, 3, 0x537083);
+        }
+        rect(0, m - 77, 360, 90, ink);
+        for (int i = -3; i <= 3; i++)
+            zombie(180 + i * 48, m - 116 + std::abs(i) * 10, (i + 3) % 3, 2.9f - std::abs(i) * .45f,
+                   false, 1);
+        box(180, m - 49, 339, 72, ink);
+        text(180, m - 47, "DEAD MILE", 5.9f, 0x572a40, .36f);
+        text(180, m - 52, "DEAD MILE", 5.9f, lime, .36f);
+        for (int i = 0; i < 2; ++i) {
+            bool current = g.laneMode == bool(i);
+            label(180, m + 1 + i * 17, 1.42f, i ? sky : gold, "%s  BEST %06d  WAVE %d",
+                  i ? "LANE   " : "CLASSIC", current ? g.best : g.otherBest,
+                  current ? g.bestWave : g.otherWave);
+        }
+        button(m + 65, "CLASSIC GATES", true);
+        button(m + 124, "UPGRADE LANE");
+        button(m + 183, "SETTINGS");
+        text(180, m + 226, "DRAG TO AIM / AUTO FIRE", 1.45f, muted);
+        return;
+    } else {
+        text(180, m - 178, g.laneMode ? "UPGRADE LANE" : "CLASSIC GATES", 1.7f,
+             g.laneMode ? sky : gold);
+        bool lost = g.screen == Screen::Lost;
+        text(180, m - 135, lost ? "OVERRUN" : "PAUSED", 5, lost ? red : sky);
+        label(180, m - 68, 3, white, "%06d", g.score);
+        label(180, m - 32, 1.8f, white, "WAVE %d", g.waves.level);
+        records(g, m + 5);
+        button(m + 65, lost ? "RETRY" : "RESUME", true);
+        button(m + 183, "MAIN MENU");
+    }
+    button(m + 124, "SETTINGS");
+}
+void drawCrate(const Crate &c, int extra) {
+    Color trim = c.spread ? sky : gold;
+    box(c.x, c.y, 36, 36, ink);
+    box(c.x, c.y, 32, 32, c.flash > 0 ? white : trim);
+    box(c.x, c.y, 26, 23, ink);
+    text(c.x, c.y - 1, c.spread ? (extra == 1 ? "+1" : "+2") : "X2", 1.9f, trim);
+    for (int i = -1; i <= 1; i++)
+        box(c.x + i * 10, c.y + 14, 8, 4, i + 1 < c.hits ? white : ink);
+}
+void shockwave(const Blast &b) {
+    constexpr float dirs[][2] = {{1, 0}, {.924f, .383f}, {.707f, .707f}, {.383f, .924f}, {0, 1}};
+    float t = b.life / .24f, r = blastRadius * (1 - t * t);
+    for (int sx : {-1, 1})
+        for (int sy : {-1, 1})
+            for (auto &d : dirs)
+                box(b.x + sx * d[0] * r, b.y + sy * d[1] * r, 9 * t + 2, 9 * t + 2,
+                    t > .65f ? white : gold);
+    if (t > .68f) {
+        box(b.x, b.y, 70, 7, red);
+        box(b.x, b.y, 8, 60, gold);
+        box(b.x, b.y, 21, 21, white);
+    }
+}
+void drawLane(const Game &g) {
+    auto &l = g.lane;
+    float x = l.x, y = g.laneY();
+    rect(x - 34, 68, 68, g.line() - 68, 0x163948, 160);
+    for (int k : {-1, 1})
+        rect(x + 34 * k, 68, 2, g.line() - 68, sky, 140);
+    for (int i = 2; i >= 0; --i) {
+        float cy = y - i * 50;
+        Color trim = i ? muted : l.flash > 0 ? white : gold;
+        box(x, cy, 68, 46, trim);
+        box(x, cy + 1, 64, 41, ink);
+        text(x, cy - 11, labels[l.items[i]], 1.38f, trim);
+        text(x, cy + 1, perks[l.items[i]], 1.05f, white);
+        if (i)
+            text(x, cy + 12,
+                 *costs[l.items[i]] ? costs[l.items[i]]
+                 : i == 1           ? "NEXT"
+                                    : "THEN",
+                 1.05f, muted);
+        else {
+            label(x, cy + 12, 1.24f, gold, "%d HITS", l.remaining);
+            rect(x - 32, cy + 18, 64.f * (1 - float(l.remaining) / l.cost), 4, sky);
+        }
+    }
+    for (int i = 0; i < 3; i++)
+        box(x, y + 30 + i * 3, 5 + i * 6, 2, gold);
+    if (*costs[l.items[0]])
+        text(x, y + 47, costs[l.items[0]], 1.15f, white);
+}
+void buildings(const Game &g) {
+    const auto &a = g.ambush;
+    for (int side : {-1, 1}) {
+        bool open = a.side == side && (a.pending || a.open > 0);
+        float y = g.doorY(side);
+        float x = 180 + side * 169;
+        box(x, y, 29, 100, ink);
+        box(x, y, 24, 94, 0x556279);
+        for (int k : {-1, 1}) {
+            box(x, y + k * 33, 18, 16, 0x22334b);
+            box(x - 4, y + k * 33, 5, 10, gold);
+            box(x + 4, y + k * 33, 5, 10, 0x7592a0);
+            box(x, y + k * 18, 26, 4, open ? red : muted);
+        }
+        box(x, y, 26, 31, ink);
+        if (open) {
+            box(x, y, 20, 24, 0x542131);
+            box(x, y - 3, 4, 10, gold);
+            box(x, y + 6, 4, 4, gold);
+        } else
+            for (int j = -2; j <= 2; j++)
+                box(x, y + j * 5, 21, 3, 0x40516a);
+    }
+}
+void battle(Game &g) {
+    offset = g.effects ? g.shake * 16 * std::sin(g.time * 124) : 0;
+    road(g.height, g.time);
+    buildings(g);
+    if (g.laneMode)
+        drawLane(g);
+    for (auto &z : g.enemies) {
+        zombie(z.x, z.y, z.type, z.r * .1f, z.flash > 0, ((int(g.time * 9) + z.id) & 1) ? 2 : -2);
+        if (z.hp < z.maxHp && z.type == 2)
+            rect(z.x - 12, z.y - 22, 24.f * z.hp / z.maxHp, 2, red);
+    }
+    for (auto &b : g.bullets) {
+        box(b.x, b.y + 4, 4, 14, g.gun.pierce ? sky : gold);
+        box(b.x, b.y, 2, 9, white);
+    }
+    if (g.effects)
+        for (auto &ring : g.rings)
+            shockwave(ring);
+    if (g.crate.hits)
+        drawCrate(g.crate, g.extraShots());
+    for (auto &s : g.sparks)
+        box(s.x, s.y, s.life * 15, s.life * 15, s.color);
+    for (auto &n : g.numbers)
+        label(n.x, n.y, 1.3f, white, "%d", n.value);
+    if (g.gateY > 0) {
+        gate(99, g.gateY, g.left, sky, g.x < 180);
+        gate(261, g.gateY, g.right, gold, g.x >= 180);
+    }
+    // Keep contact threats visible even while the gate is over the player.
+    if (g.gateY > g.line() - 155) {
+        for (auto &z : g.enemies) {
+            if (z.y > g.line() - 105 && std::abs(z.y - g.gateY) < 40)
+                zombie(z.x, z.y, z.type, z.r * .1f, z.flash > 0, 1);
+        }
+    }
+    if (g.immune > 0)
+        box(g.x, g.line(), 37, 37, red, 140);
+    hero(g.x, g.line(), g.cool + 0.032f - 1 / g.gun.rate, g.gun.tier());
+    offset = 0;
+    rect(0, 0, 360, 68, ink);
+    label(64, 31, 2, white, "%06d", g.score);
+    label(180, 31, 1.8f, lime, "WAVE %d", g.waves.level);
+    label(265, 31, 1.65f, white, "%d HP", g.hp);
+    rect(20, 50, 279, 7, 0x453747);
+    rect(20, 50, g.hp * 2.79f, 7, g.hp > 30 ? lime : red);
+    for (int x : {319, 329})
+        rect(x, 22, 6, 26, white);
+    rect(0, g.height - 64, 360, 64, ink);
+    if (g.streak >= 2) {
+        Color c = g.multiplier() == 5 ? red : gold;
+        label(83, g.height - 51, 1.35f, c, "%d KILLS  X%d", g.streak, g.multiplier());
+        rect(23, g.height - 42, 120 * g.streakTime / chainWindow, 2, c);
+    }
+    if (g.laneMode)
+        label(261, g.height - 51, 1.28f, sky, "SHOOT %s  %d", labels[g.lane.items[0]],
+              g.lane.remaining);
+    if (g.crate.boost > 0)
+        label(261, g.height - 51, 1.35f, g.crate.spread ? sky : gold, "%s  %dS",
+              g.crate.spread ? (g.extraShots() == 1 ? "+1 SHOT" : "+2 SHOTS") : "X2 DAMAGE",
+              int(std::ceil(g.crate.boost)));
+    if (g.bonus > 0)
+        text(180, g.height - 27, perks[g.selected], 1.8f, lime);
+    else
+        label(180, g.height - 27, 1.32f, sky, "MK%d  DMG %d  %.1f/S  X%d  PIERCE %d", g.gun.tier(),
+              g.damage(), g.gun.rate, g.shotCount(), g.gun.pierce);
+    if (g.waves.elapsed < 1.3f)
+        label(180, g.center() - 75, 3.3f, gold, "WAVE %d", g.waves.level);
+}
+} // namespace
+void initGraphics() {
+    GLuint vs = shader(GL_VERTEX_SHADER, R"(#version 300 es
+layout(location=0) in vec4 bounds;
+layout(location=1) in vec4 tint;
+uniform vec2 size;
+out lowp vec4 color;
+void main(){
+    vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1);
+    vec2 xy=(bounds.xy+p*bounds.zw)/size;
+    gl_Position=vec4(xy*vec2(2,-2)+vec2(-1,1),0,1);
+    color=tint.bgra;
+})");
+    GLuint fs = shader(GL_FRAGMENT_SHADER, R"(#version 300 es
+precision mediump float;
+in lowp vec4 color;
+out vec4 frag;
+void main(){frag=color;})");
+    program = glCreateProgram();
+    glAttachShader(program, vs);
+    glAttachShader(program, fs);
+    glLinkProgram(program);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+    extent = glGetUniformLocation(program, "size");
+    glUseProgram(program);
+    glGenVertexArrays(1, &vao);
+    glBindVertexArray(vao);
+    glGenBuffers(1, &buffer);
+    glBindBuffer(GL_ARRAY_BUFFER, buffer);
+    glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(Quad), nullptr);
+    glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(Quad), (void *)16);
+    for (int i : {0, 1}) {
+        glEnableVertexAttribArray(i);
+        glVertexAttribDivisor(i, 1);
+    }
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glClearColor(16 / 255.f, 25 / 255.f, 40 / 255.f, 1);
+}
+void draw(Game &g, int w, int h, [[maybe_unused]] const Metrics &m) {
+    count = 0;
+    if (g.screen == Screen::Play)
+        battle(g);
+    else
+        menu(g);
+#ifndef NDEBUG
+    if (g.stats) {
+        rect(6, 72, 232, 69, ink, 235);
+        label(122, 85, 1.32f, sky, "%.1f FPS  %.2f MS FRAME", m.fps, m.frame);
+        label(122, 106, 1.32f, white, "CPU MS SIM %.2f GL %.2f", m.simulation, m.submission);
+        label(122, 127, 1.32f, lime, "Z %d B %d FX %d DRAW 1", g.enemies.count, g.bullets.count,
+              g.sparks.count);
+    }
+#endif
+    glViewport(0, 0, w, h);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glUniform2f(extent, 360, g.height);
+    glBufferData(GL_ARRAY_BUFFER, count * sizeof(Quad), batch, GL_STREAM_DRAW);
+    glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, count);
+}
+} // namespace mile

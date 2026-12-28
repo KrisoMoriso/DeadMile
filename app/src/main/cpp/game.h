@@ -1,0 +1,140 @@
+#pragma once
+#include <algorithm>
+#include <array>
+#include <cstdint>
+
+namespace mile {
+constexpr float step = 1.f / 60;
+enum class Screen { Home, Play, Pause, Lost, Settings };
+enum Cue { Shot = 1, Kill = 2, Hurt = 4, Upgrade = 8, Boom = 16 };
+template <class T, int N> struct Pool {
+    std::array<T, N> data;
+    int count = 0;
+    T *begin() { return data.data(); }
+    T *end() { return begin() + count; }
+    T &operator[](int i) { return data[i]; }
+    void add(T v) {
+        if (count < N)
+            data[count++] = v;
+    }
+    void erase(int i) { data[i] = data[--count]; }
+};
+enum Kind { Walker, Runner, Heavy, Bomber };
+struct Zombie {
+    float x, y, r, speed, flash;
+    int hp, maxHp, type, id;
+    float entryX = 0;
+};
+struct Bullet {
+    float x, y, vx, vy;
+    int damage, hits;
+    std::array<int, 7> ids;
+};
+struct Spark {
+    float x, y, vx, vy, life;
+    unsigned color;
+};
+struct Number {
+    float x, y, life;
+    int value;
+};
+struct Weapon {
+    static constexpr int maxShots = 3;
+    static constexpr float spreadStep = .05f;
+    int upgrades = 0;
+    int tier() const { return std::min(4, 1 + upgrades / 3); }
+    int damage = 10, pellets = 1, pierce = 0;
+    float rate = 6, speed = 470;
+    void apply(int choice);
+    bool available(int choice) const;
+};
+struct Crate {
+    float x = 0, y = 0, delay = 6, boost = 0, flash = 0;
+    int hits = 0;
+    bool spread = false;
+};
+constexpr float chainWindow = 2.2f, blastRadius = 72;
+struct Blast {
+    float x, y, life;
+};
+enum Formation { Cluster, SplitPack, Rush, Swarm };
+struct Arrival {
+    float x, behind;
+    Kind kind;
+};
+struct Waves {
+    Formation shape = Cluster;
+    Pool<Arrival, 63> pack{};
+    int cursor = 0, packs = 0;
+    float speed = 0;
+    float spawn = 0, elapsed = 0, travel = 0;
+    int level = 1;
+};
+struct UpgradeLane {
+    static constexpr float x = 299, halfWidth = 34;
+    std::array<int, 3> items{2, 0, 1};
+    int remaining = 18, cost = 18;
+    float flash = 0;
+};
+struct Ambush {
+    float delay = 5, open = 0;
+    int side = 0, pending = 0;
+};
+struct Game {
+    bool laneMode = false;
+    int otherBest = 0, otherWave = 0;
+    UpgradeLane lane;
+    Ambush ambush;
+    float laneY() const { return 210 + (line() - 360) * .38f; }
+    float doorY(int side) const {
+        return side < 0 ? line() * .42f : laneMode ? laneY() + 60 : line() * .54f;
+    }
+    void hitLane();
+    void grant(int id);
+    void flank();
+    void spawnZombie(float px, float py, Kind kind, float speed, float entryX = 0);
+    Screen screen = Screen::Home, previous = Screen::Home;
+    float height = 720, x = 180, target = 180, time = 0, cool = 0, immune = 0, shake = 0;
+    float gateY = -100, gateDelay = 2, bonus = 0;
+    int left = 0, right = 1, selected = -1, score = 0, best = 0, bestWave = 0, hp = 100, serial = 0,
+        cues = 0;
+    bool sound = true, effects = true, battery = false, stats = false;
+    uint32_t seed = 1234567, fxSeed = 657;
+    Weapon gun;
+    Crate crate;
+    Pool<Blast, 32> rings;
+    int streak = 0;
+    float streakTime = 0;
+    int multiplier() const { return std::min(5, 1 + streak / 5); }
+    int extraShots() const {
+        return crate.spread ? std::min(2, Weapon::maxShots - gun.pellets) : 0;
+    }
+    int shotCount() const { return gun.pellets + (crate.boost > 0 ? extraShots() : 0); }
+    int damage() const { return gun.damage * (crate.boost > 0 && !crate.spread ? 2 : 1); }
+    void supply();
+    void kill(Zombie &z);
+    Waves waves;
+    Pool<Zombie, 512> enemies;
+    Pool<Bullet, 768> bullets;
+    Pool<Spark, 220> sparks;
+    Pool<Number, 40> numbers;
+    float line() const { return height - 112; }
+    float center() const { return height * .5f; }
+    int random(int n);
+    void start();
+    void tap(float px, float py);
+    void drag(float delta);
+    void update();
+    void advanceWave();
+    void fire();
+    void collide();
+    void gates();
+    void burst(float px, float py, int n, unsigned color);
+};
+inline constexpr const char *labels[] = {"POWER",  "RAPID", "SPLIT",  "RAIL",
+                                         "PIERCE", "HEAVY", "FRENZY", "MEDKIT"};
+inline constexpr const char *perks[] = {"+30% DMG",  "+25% RATE", "+1 SHOT",   "+30% SPEED",
+                                        "+1 PIERCE", "+65% DMG",  "+50% RATE", "+25 HP"};
+inline constexpr const char *costs[] = {"", "",          "-15% DMG", "+10% DMG",
+                                        "", "-20% RATE", "-15% DMG", ""};
+} // namespace mile

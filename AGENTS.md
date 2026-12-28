@@ -1,0 +1,27 @@
+# Dead Mile project instructions
+
+These instructions apply throughout this Android project. Keep the public README focused on the game, build, and engineering decisions.
+
+## Working agreement
+
+- Inspect the relevant source and current workspace before changing it. Preserve unrelated edits and user files. Keep generated probes, captures and test binaries under an ignored build directory.
+- Implement requested gameplay changes. Present additional gameplay ideas for approval before building them. Explain important architecture and balance decisions briefly.
+- Build and check major milestones. Prefer short tests on the connected phone over speculation. Use hidden windows for background helpers on Windows.
+- Leave Git initialization, commits, pushes and publication to explicit requests. Never include signing keys, device identifiers, private paths, local SDK configuration or personal captures in public material.
+
+## Build and deploy
+
+1. Use the Gradle wrapper and the versions in [README.md](README.md). Run `./gradlew :app:assembleDebug :app:testDebugUnitTest` or the Windows equivalent. For simulation changes, also run the host checks with assertions enabled. Add regression coverage in `app/src/main/cpp/checks.cpp` or the JVM pacing test as appropriate.
+2. **Always install the latest successful game build on the owner's connected phone and launch it.** This includes replacing a running or paused session. The owner has authorized this without another confirmation. Documentation-only changes do not require a new APK.
+3. Check `adb devices -l`. Target the owner's authorized device. If multiple devices are present, use `adb -s SERIAL` with the verified target. Use the SDK's platform-tools directory if adb is absent from PATH.
+4. Run `adb install -r app/build/outputs/apk/debug/app-debug.apk` and check for success. Run `adb shell am start -W -n me.krisomoriso.zombies/.MainActivity` and verify the activity is foregrounded. Leave the menu ready for play unless testing requires otherwise.
+5. Preserve scores, waves and settings. Reuse the existing debug signing key. Never uninstall, clear app data or reset records to resolve an install error. If a device prompt, connection or signature issue blocks deployment, report the exact blocker and the simplest necessary user action.
+6. Report test, build and device results separately. Mention any unverified behavior. Avoid creating personal records through automated play on the owner's phone.
+
+## Engineering constraints
+
+- Keep the game offline, portrait, API 26+, C++20 and OpenGL ES 3.0. Keep Android lifecycle, input, audio and preferences in Java. Keep gameplay portable and independent of Android headers.
+- Maintain straight-ahead fire, a three-projectile cap including boosts, irregular hordes, and separate Classic and Lane records unless the user requests changes. Keep upgrade effects, displayed values, tests and README in sync.
+- Keep the simulation on the GL thread at 60 fixed steps per second. Use display callbacks and on-demand rendering with 60 and 30 FPS targets. Stop work in the background. Avoid busy loops, wake locks, services and unnecessary JNI calls.
+- Keep entity storage bounded and contiguous, collisions spatially partitioned and rendering batched. Profile before adding workers or trading clarity for optimization. Distinguish CPU submission time from GPU execution and sustained power measurements.
+- When changing the packed JNI result, check both `native-lib.cpp` and `MainActivity.java`. Verify mode switching, pause, restart and record persistence after changes to session state.

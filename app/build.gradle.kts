@@ -1,0 +1,30 @@
+plugins { alias(libs.plugins.android.application) }
+
+android {
+    namespace = "me.krisomoriso.zombies"
+    compileSdk = 37
+    ndkVersion = "28.2.13676358"
+    // Reuse the local debug certificate when this checkout was built with an isolated Gradle home.
+    val localDebugKey = rootProject.file(".gradle/android/debug.keystore")
+    if (localDebugKey.exists()) signingConfigs.getByName("debug").storeFile = localDebugKey
+    defaultConfig {
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        applicationId = "me.krisomoriso.zombies"
+        minSdk = 26
+        targetSdk = 37
+        versionCode = 1
+        versionName = "1.0"
+    }
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+}
+dependencies {
+    testImplementation(libs.junit)
+    androidTestImplementation(libs.ext.junit)
+    androidTestImplementation(libs.espresso.core)
+}
+
