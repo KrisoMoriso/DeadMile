@@ -24,6 +24,7 @@ struct Zombie {
     float x, y, r, speed, flash;
     int hp, maxHp, type, id;
     float entryX = 0;
+    float previousX = x, previousY = y;
 };
 struct Bullet {
     float x, y, vx, vy;
@@ -99,7 +100,10 @@ struct Game {
     float gateY = -100, gateDelay = 2, bonus = 0;
     int left = 0, right = 1, selected = -1, score = 0, best = 0, bestWave = 0, hp = 100, serial = 0,
         cues = 0;
-    bool sound = true, effects = true, battery = false, stats = false;
+    bool sound = true, effects = true, stats = false;
+    int fps = 60;
+    int frameFlags() const { return fps == 120 ? 64 : fps == 30 ? 4 : 0; }
+    float nextX() const { return x + (target - x) * .42f; }
     uint32_t seed = 1234567, fxSeed = 657;
     Weapon gun;
     Crate crate;

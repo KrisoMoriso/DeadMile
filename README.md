@@ -28,6 +28,8 @@ Drag anywhere to steer. A purple helmet marks a heavy, orange runners move quick
 
 Tap the top-right pause button to reach settings. Sound, effects and the frame cap are saved locally. Returning from the background pauses play. An unfinished run ends if the process exits.
 
+In Settings, tap the frame rate to cycle between 60 FPS (default), 120 FPS (High) and 30 FPS (Eco). High requests 120 Hz during play and smooths motion between fixed 60 Hz simulation ticks. The display, Android power settings and thermal limits can reduce the actual rate.
+
 ## Build and run
 
 Open the project root in Android Studio, sync Gradle and run **app** on an Android device with OpenGL ES 3.0. For a command-line build, configure the Android SDK with `ANDROID_HOME` or `sdk.dir` in a local `local.properties`.
@@ -59,7 +61,7 @@ The Android layer collects touch input and schedules frames. One JNI call per fr
 
 | Source | Responsibility |
 | --- | --- |
-| [MainActivity.java](app/src/main/java/me/krisomoriso/zombies/MainActivity.java) · [Pacer.java](app/src/main/java/me/krisomoriso/zombies/Pacer.java) | Lifecycle, touch, preferences and display callbacks. The surface renders on demand at a target of 60 FPS or 30 FPS in Eco mode. Static menus redraw on input or surface changes. |
+| [MainActivity.java](app/src/main/java/me/krisomoriso/zombies/MainActivity.java) · [Pacer.java](app/src/main/java/me/krisomoriso/zombies/Pacer.java) | Lifecycle, touch, preferences and display callbacks. The surface renders on demand at a target of 30, 60 or 120 FPS. Static menus redraw on input or surface changes. |
 | [native-lib.cpp](app/src/main/cpp/native-lib.cpp) | JNI bridge and fixed 60 Hz simulation. Catch-up is capped at 100 ms so a stall cannot trigger an unbounded update loop. |
 | [game.h](app/src/main/cpp/game.h) · [game.cpp](app/src/main/cpp/game.cpp) | Portable simulation, wave planning, weapons, upgrades and collisions. Fixed pools hold up to 512 enemies, 768 projectiles, 220 sparks and 40 damage numbers. |
 | [renderer.cpp](app/src/main/cpp/renderer.cpp) | Procedural sprites, lettering and effects share an instanced rectangle batch and one draw call. The playfield is 360 units wide and adapts vertically to the display. |
@@ -101,7 +103,7 @@ excludes buffer swapping. It does not measure GPU execution or presentation.
    Find **Mile simulation** and **Mile GL submission** on the GL thread.
    Check FrameTimeline, SurfaceFlinger and available GPU tracks for late frames.
    Repeat while paused and backgrounded to check for idle behavior.
-2. Compare 60 and 30 FPS in separate runs at equal brightness and starting
+2. Compare 30, 60 and 120 FPS in separate runs at equal brightness and starting
    temperature. Keep sound, effects, movement and gate choices consistent.
    Use multiple 15-minute sessions with runs restarted promptly on death.
    Record frame interval percentiles and thermal status early and late.

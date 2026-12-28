@@ -180,11 +180,14 @@ public final class MainActivity extends Activity {
                 bestWave[mode] = waveRecord;
                 saveRecords();
             }
-            int settings = flags & 7;
-            fps = (settings & 4) != 0 ? 30 : 60;
+            int settings = flags & (64 | 7);
+            fps = (settings & 64) != 0 ? 120 : (settings & 4) != 0 ? 30 : 60;
             home = (flags & 16) != 0;
             boolean begin = !playing && (flags & 8) != 0;
+            boolean end = playing && (flags & 8) == 0;
             playing = (flags & 8) != 0;
+            if (begin || end || action == 3)
+                post(this::updateRefreshRate);
             if (!playing) saveRecords();
             if (settings != options)
                 prefs.edit().putInt("options", options = settings).apply();
@@ -198,6 +201,18 @@ public final class MainActivity extends Activity {
                     if (active)
                         clock.postFrameCallback(this);
                 });
+        }
+        private void updateRefreshRate() {
+            float requested = active && playing && fps == 120 ? 120f : 0f;
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                Surface surface = getHolder().getSurface();
+                if (surface.isValid())
+                    surface.setFrameRate(requested, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+            } else {
+                WindowManager.LayoutParams params = getWindow().getAttributes();
+                params.preferredRefreshRate = requested;
+                getWindow().setAttributes(params);
+            }
         }
     }
 }

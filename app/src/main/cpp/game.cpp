@@ -82,7 +82,7 @@ void Game::tap(float px, float py) {
         if (button(-6))
             effects = !effects;
         if (button(53))
-            battery = !battery;
+            fps = fps == 60 ? 120 : fps == 120 ? 30 : 60;
         if (button(136))
             screen = previous;
         break;
@@ -462,7 +462,7 @@ void Game::update() {
     immune -= step;
     bonus -= step;
     shake = std::max(0.f, shake - step);
-    x += (target - x) * .42f;
+    x = nextX();
     if ((streakTime -= step) <= 0)
         streak = 0;
     for (int i = rings.count - 1; i >= 0; --i)
@@ -484,6 +484,8 @@ void Game::update() {
             enemies.erase(i);
             continue;
         }
+        z.previousX = z.x;
+        z.previousY = z.y;
         if (z.entryX != 0) {
             float delta = z.entryX - z.x;
             z.x += std::clamp(delta, -105 * step, 105 * step);

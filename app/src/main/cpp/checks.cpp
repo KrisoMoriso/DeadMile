@@ -157,6 +157,15 @@ static void modeChecks() {
     assert(!g.laneMode && g.best == 234 && g.bestWave == 4);
 }
 int main() {
+    Game settings;
+    settings.screen = Screen::Settings;
+    assert(settings.fps == 60 && settings.frameFlags() == 0);
+    settings.tap(180, settings.center() + 53);
+    assert(settings.fps == 120 && settings.frameFlags() == 64);
+    settings.tap(180, settings.center() + 53);
+    assert(settings.fps == 30 && settings.frameFlags() == 4);
+    settings.tap(180, settings.center() + 53);
+    assert(settings.fps == 60 && settings.frameFlags() == 0);
     modeChecks();
     multishotChecks();
     hordeChecks();

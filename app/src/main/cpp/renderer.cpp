@@ -203,7 +203,7 @@ void menu(Game &g) {
         text(180, m - 149, "SETTINGS", 4, sky);
         button(m - 65, g.sound ? "SOUND    ON" : "SOUND    OFF");
         button(m - 6, g.effects ? "EFFECTS  ON" : "EFFECTS  OFF");
-        button(m + 53, g.battery ? "30 FPS  ECO" : "60 FPS  FULL");
+        button(m + 53, g.fps == 120 ? "120 FPS  HIGH" : g.fps == 30 ? "30 FPS  ECO" : "60 FPS  FULL");
         button(m + 136, "BACK", true);
         return;
     }
@@ -362,48 +362,64 @@ void weaponPanel(const Game &g) {
     Color pierce = tile(326, 58, "PIERCE", upgrade == 4);
     label(326, 81, 2.1f, pierce, "%d", gun.pierce);
 }
-void battle(Game &g) {
+void battle(Game &g, float fraction) {
+    // At high refresh, draw between simulation ticks. Predict steering to avoid input lag.
+    const float back = g.fps == 120 && g.time > 0 ? 1 - fraction : 0;
+    const float dt = back * step;
+    const float player = g.x + (g.nextX() - g.x) * fraction;
+    const float gateY = g.gateY - dt * (g.line() - 48) / 3.3f;
+    auto position = [back](Zombie z) {
+        z.x += (z.previousX - z.x) * back;
+        z.y += (z.previousY - z.y) * back;
+        return z;
+    };
     // Fit the same visible road below the taller HUD without changing simulation coordinates.
     constexpr float roadTop = 68;
     scaleY = (g.height - hudBottom) / (g.height - roadTop);
     shiftY = hudBottom - roadTop * scaleY;
     offset = g.effects ? g.shake * 16 * std::sin(g.time * 124) : 0;
-    road(g.height, g.time);
+    road(g.height, g.time - dt);
     buildings(g);
     if (g.laneMode)
         drawLane(g);
-    for (auto &z : g.enemies) {
+    for (auto &enemy : g.enemies) {
+        auto z = position(enemy);
         zombie(z.x, z.y, z.type, z.r * .1f, z.flash > 0, ((int(g.time * 9) + z.id) & 1) ? 2 : -2);
         if (z.hp < z.maxHp && z.type == 2)
             rect(z.x - 12, z.y - 22, 24.f * z.hp / z.maxHp, 2, red);
     }
     for (auto &b : g.bullets) {
-        box(b.x, b.y + 4, 4, 14, g.gun.pierce ? sky : gold);
-        box(b.x, b.y, 2, 9, white);
+        float x = b.x - b.vx * dt, y = b.y - b.vy * dt;
+        box(x, y + 4, 4, 14, g.gun.pierce ? sky : gold);
+        box(x, y, 2, 9, white);
     }
     if (g.effects)
         for (auto &ring : g.rings)
             shockwave(ring);
-    if (g.crate.hits)
-        drawCrate(g.crate);
+    if (g.crate.hits) {
+        auto crate = g.crate;
+        crate.y -= dt * (g.line() - 55) / 5;
+        drawCrate(crate);
+    }
     for (auto &s : g.sparks)
-        box(s.x, s.y, s.life * 15, s.life * 15, s.color);
+        box(s.x - s.vx * dt, s.y - s.vy * dt, s.life * 15, s.life * 15, s.color);
     for (auto &n : g.numbers)
-        label(n.x, n.y, 1.3f, white, "%d", n.value);
-    if (g.gateY > 0) {
-        gate(99, g.gateY, g.left, sky, g.x < 180);
-        gate(261, g.gateY, g.right, gold, g.x >= 180);
+        label(n.x, n.y + dt * 54, 1.3f, white, "%d", n.value);
+    if (gateY > 0) {
+        gate(99, gateY, g.left, sky, player < 180);
+        gate(261, gateY, g.right, gold, player >= 180);
     }
     // Keep contact threats visible even while the gate is over the player.
-    if (g.gateY > g.line() - 155) {
-        for (auto &z : g.enemies) {
-            if (z.y > g.line() - 105 && std::abs(z.y - g.gateY) < 40)
+    if (gateY > g.line() - 155) {
+        for (auto &enemy : g.enemies) {
+            auto z = position(enemy);
+            if (z.y > g.line() - 105 && std::abs(z.y - gateY) < 40)
                 zombie(z.x, z.y, z.type, z.r * .1f, z.flash > 0, 1);
         }
     }
     if (g.immune > 0)
-        box(g.x, g.line(), 37, 37, red, 140);
-    hero(g.x, g.line(), g.cool + 0.032f - 1 / g.gun.rate, g.gun.tier());
+        box(player, g.line(), 37, 37, red, 140);
+    hero(player, g.line(), g.cool + 0.032f - 1 / g.gun.rate, g.gun.tier());
     offset = 0;
     scaleY = 1;
     shiftY = 0;
@@ -472,10 +488,10 @@ void main(){frag=color;})");
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glClearColor(16 / 255.f, 25 / 255.f, 40 / 255.f, 1);
 }
-void draw(Game &g, int w, int h, [[maybe_unused]] const Metrics &m) {
+void draw(Game &g, int w, int h, [[maybe_unused]] const Metrics &m, float fraction) {
     count = 0;
     if (g.screen == Screen::Play)
-        battle(g);
+        battle(g, fraction);
     else
         menu(g);
 #ifndef NDEBUG
