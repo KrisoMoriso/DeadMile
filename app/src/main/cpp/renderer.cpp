@@ -365,30 +365,29 @@ void battle(Game &g) {
     hero(g.x, g.line(), g.cool + 0.032f - 1 / g.gun.rate, g.gun.tier());
     offset = 0;
     rect(0, 0, 360, 68, ink);
-    label(64, 31, 2, white, "%06d", g.score);
-    label(180, 31, 1.8f, lime, "WAVE %d", g.waves.level);
-    label(265, 31, 1.65f, white, "%d HP", g.hp);
-    rect(20, 50, 279, 7, 0x453747);
-    rect(20, 50, g.hp * 2.79f, 7, g.hp > 30 ? lime : red);
+    label(60, 28, 2, white, "%06d", g.score);
+    label(168, 28, 1.8f, lime, "WAVE %d", g.waves.level);
+    label(265, 28, 1.65f, white, "%d HP", g.hp);
+    rect(225, 40, 80, 6, 0x453747);
+    rect(225, 40, g.hp * .8f, 6, g.hp > 30 ? lime : red);
     for (int x : {319, 329})
         rect(x, 22, 6, 26, white);
-    rect(0, g.height - 64, 360, 64, ink);
+    // Keep live status above the drag area without covering more of the road.
     if (g.streak >= 2) {
         Color c = g.multiplier() == 5 ? red : gold;
-        label(83, g.height - 51, 1.35f, c, "%d KILLS  X%d", g.streak, g.multiplier());
-        rect(23, g.height - 42, 120 * g.streakTime / chainWindow, 2, c);
+        label(60, 43, 1.28f, c, "%d KILLS X%d", g.streak, g.multiplier());
+        rect(14, 50, 92 * g.streakTime / chainWindow, 2, c);
     }
     if (g.laneMode)
-        label(261, g.height - 51, 1.28f, sky, "SHOOT %s  %d", labels[g.lane.items[0]],
-              g.lane.remaining);
+        label(168, 43, 1.28f, sky, "%s %d HITS", labels[g.lane.items[0]], g.lane.remaining);
     if (g.crate.boost > 0)
-        label(261, g.height - 51, 1.35f, g.crate.spread ? sky : gold, "%s  %dS",
+        label(168, 43, 1.35f, g.crate.spread ? sky : gold, "%s  %dS",
               g.crate.spread ? (g.extraShots() == 1 ? "+1 SHOT" : "+2 SHOTS") : "X2 DAMAGE",
               int(std::ceil(g.crate.boost)));
     if (g.bonus > 0)
-        text(180, g.height - 27, perks[g.selected], 1.8f, lime);
+        text(180, 60, perks[g.selected], 1.65f, lime);
     else
-        label(180, g.height - 27, 1.32f, sky, "MK%d  DMG %d  %.1f/S  X%d  PIERCE %d", g.gun.tier(),
+        label(180, 60, 1.32f, sky, "MK%d  DMG %d  %.1f/S  X%d  PIERCE %d", g.gun.tier(),
               g.damage(), g.gun.rate, g.shotCount(), g.gun.pierce);
     if (g.waves.elapsed < 1.3f)
         label(180, g.center() - 75, 3.3f, gold, "WAVE %d", g.waves.level);
