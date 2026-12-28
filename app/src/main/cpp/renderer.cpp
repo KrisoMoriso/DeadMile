@@ -18,6 +18,8 @@ constexpr int capacity = 32768;
 Quad batch[capacity];
 int count;
 float offset;
+constexpr float hudBottom = 98;
+float scaleY = 1, shiftY = 0;
 GLuint program, buffer, vao;
 GLint extent;
 GLuint shader(GLenum kind, const char *src) {
@@ -35,7 +37,7 @@ GLuint shader(GLenum kind, const char *src) {
 }
 void rect(float x, float y, float w, float h, Color c, int alpha = 255) {
     if (count < capacity)
-        batch[count++] = {x + offset, y, w, h, c | (unsigned(alpha) << 24)};
+        batch[count++] = {x + offset, y * scaleY + shiftY, w, h * scaleY, c | (unsigned(alpha) << 24)};
 }
 void box(float x, float y, float w, float h, Color c, int a = 255) {
     rect(x - w / 2, y - h / 2, w, h, c, a);
@@ -325,7 +327,43 @@ void buildings(const Game &g) {
                 box(x, y + j * 5, 21, 3, 0x40516a);
     }
 }
+void weaponPanel(const Game &g) {
+    const auto &gun = g.gun;
+    const int upgrade = g.bonus > 0 ? g.selected : -1;
+    auto tile = [&](float x, float width, const char *title, bool highlight) {
+        box(x, 74, width, 38, highlight ? 0x375142 : panel);
+        text(x, 64, title, 1.32f, highlight ? lime : 0xb5c9db);
+        return highlight ? lime : white;
+    };
+    tile(25, 38, "MK", false);
+    label(25, 81, 2.1f, gold, "%d", gun.tier());
+
+    Color dmg = tile(84, 74, "DMG", upgrade == 0 || upgrade == 5 || upgrade == 3);
+    float size = g.damage() >= 1000000 ? 1.65f : g.damage() >= 100000 ? 1.9f : 2.1f;
+    label(84, 81, size, g.damage() > gun.damage ? gold : dmg, "%d", g.damage());
+    Color rate = tile(151, 54, "RATE/S", upgrade == 1 || upgrade == 6);
+    label(151, 81, 2.1f, rate, "%.1f", gun.rate);
+
+    tile(209, 56, "SHOTS", upgrade == 2);
+    for (int i = 0; i < Weapon::maxShots; ++i) {
+        float x = 193 + 16 * i;
+        bool active = i < g.shotCount();
+        Color c = i < gun.pellets ? lime : sky;
+        box(x, 81, 13, 16, active ? c : 0x455b70);
+        if (!active)
+            box(x, 81, 9, 12, ink);
+    }
+
+    Color speed = tile(267, 54, "SPEED", upgrade == 3);
+    label(267, 81, 2.1f, speed, "%.0f", gun.speed);
+    Color pierce = tile(326, 58, "PIERCE", upgrade == 4);
+    label(326, 81, 2.1f, pierce, "%d", gun.pierce);
+}
 void battle(Game &g) {
+    // Fit the same visible road below the taller HUD without changing simulation coordinates.
+    constexpr float roadTop = 68;
+    scaleY = (g.height - hudBottom) / (g.height - roadTop);
+    shiftY = hudBottom - roadTop * scaleY;
     offset = g.effects ? g.shake * 16 * std::sin(g.time * 124) : 0;
     road(g.height, g.time);
     buildings(g);
@@ -364,7 +402,9 @@ void battle(Game &g) {
         box(g.x, g.line(), 37, 37, red, 140);
     hero(g.x, g.line(), g.cool + 0.032f - 1 / g.gun.rate, g.gun.tier());
     offset = 0;
-    rect(0, 0, 360, 68, ink);
+    scaleY = 1;
+    shiftY = 0;
+    rect(0, 0, 360, hudBottom, ink);
     label(60, 28, 2, white, "%06d", g.score);
     label(168, 28, 1.8f, lime, "WAVE %d", g.waves.level);
     label(265, 28, 1.65f, white, "%d HP", g.hp);
@@ -372,23 +412,20 @@ void battle(Game &g) {
     rect(225, 40, g.hp * .8f, 6, g.hp > 30 ? lime : red);
     for (int x : {319, 329})
         rect(x, 22, 6, 26, white);
-    // Keep live status above the drag area without covering more of the road.
     if (g.streak >= 2) {
         Color c = g.multiplier() == 5 ? red : gold;
         label(60, 43, 1.28f, c, "%d KILLS X%d", g.streak, g.multiplier());
         rect(14, 50, 92 * g.streakTime / chainWindow, 2, c);
     }
-    if (g.laneMode)
+    if (g.bonus > 0)
+        text(168, 43, perks[g.selected], 1.5f, lime);
+    else if (g.laneMode)
         label(168, 43, 1.28f, sky, "%s %d HITS", labels[g.lane.items[0]], g.lane.remaining);
-    if (g.crate.boost > 0)
+    else if (g.crate.boost > 0)
         label(168, 43, 1.35f, g.crate.spread ? sky : gold, "%s  %dS",
               g.crate.spread ? (g.extraShots() == 1 ? "+1 SHOT" : "+2 SHOTS") : "X2 DAMAGE",
               int(std::ceil(g.crate.boost)));
-    if (g.bonus > 0)
-        text(180, 60, perks[g.selected], 1.65f, lime);
-    else
-        label(180, 60, 1.32f, sky, "MK%d  DMG %d  %.1f/S  X%d  PIERCE %d", g.gun.tier(),
-              g.damage(), g.gun.rate, g.shotCount(), g.gun.pierce);
+    weaponPanel(g);
     if (g.waves.elapsed < 1.3f)
         label(180, g.center() - 75, 3.3f, gold, "WAVE %d", g.waves.level);
 }
@@ -440,10 +477,10 @@ void draw(Game &g, int w, int h, [[maybe_unused]] const Metrics &m) {
         menu(g);
 #ifndef NDEBUG
     if (g.stats) {
-        rect(6, 72, 232, 69, ink, 235);
-        label(122, 85, 1.32f, sky, "%.1f FPS  %.2f MS FRAME", m.fps, m.frame);
-        label(122, 106, 1.32f, white, "CPU MS SIM %.2f GL %.2f", m.simulation, m.submission);
-        label(122, 127, 1.32f, lime, "Z %d B %d FX %d DRAW 1", g.enemies.count, g.bullets.count,
+        rect(6, hudBottom + 4, 232, 69, ink, 235);
+        label(122, hudBottom + 17, 1.32f, sky, "%.1f FPS  %.2f MS FRAME", m.fps, m.frame);
+        label(122, hudBottom + 38, 1.32f, white, "CPU MS SIM %.2f GL %.2f", m.simulation, m.submission);
+        label(122, hudBottom + 59, 1.32f, lime, "Z %d B %d FX %d DRAW 1", g.enemies.count, g.bullets.count,
               g.sparks.count);
     }
 #endif
