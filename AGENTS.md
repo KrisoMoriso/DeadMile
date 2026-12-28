@@ -7,7 +7,9 @@ These instructions apply throughout this Android project. Keep the public README
 - Inspect the relevant source and current workspace before changing it. Preserve unrelated edits and user files. Keep generated probes, captures and test binaries under an ignored build directory.
 - Implement requested gameplay changes. Present additional gameplay ideas for approval before building them. Explain important architecture and balance decisions briefly.
 - Build and check major milestones. Prefer short tests on the connected phone over speculation. Use hidden windows for background helpers on Windows.
-- Leave Git initialization, commits, pushes and publication to explicit requests. Never include signing keys, device identifiers, private paths, local SDK configuration or personal captures in public material.
+- Keep `main` and only one feature branch, `feature`. Check existing branches before starting. Create `feature` from `main` if absent, otherwise reuse it. Preserve pending work and keep new features off `main`.
+- Build, install and present each feature for review. Wait for the owner's approval before merging or pushing. After approval, commit the reviewed changes, merge into `main`, and push `main` upstream. Reuse the same feature branch for the next change, fast-forwarding it to the latest `main` when needed.
+- Never include signing keys, device identifiers, private paths, local SDK configuration or personal captures in public material.
 
 ## Build and deploy
 
