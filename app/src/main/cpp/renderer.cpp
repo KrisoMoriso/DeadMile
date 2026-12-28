@@ -251,12 +251,12 @@ void menu(Game &g) {
     }
     button(m + 124, "SETTINGS");
 }
-void drawCrate(const Crate &c, int extra) {
+void drawCrate(const Crate &c) {
     Color trim = c.spread ? sky : gold;
     box(c.x, c.y, 36, 36, ink);
     box(c.x, c.y, 32, 32, c.flash > 0 ? white : trim);
     box(c.x, c.y, 26, 23, ink);
-    text(c.x, c.y - 1, c.spread ? (extra == 1 ? "+1" : "+2") : "X2", 1.9f, trim);
+    text(c.x, c.y - 1, c.spread ? "+2" : "X2", 1.9f, trim);
     for (int i = -1; i <= 1; i++)
         box(c.x + i * 10, c.y + 14, 8, 4, i + 1 < c.hits ? white : ink);
 }
@@ -345,13 +345,16 @@ void weaponPanel(const Game &g) {
     label(151, 81, 2.1f, rate, "%.1f", gun.rate);
 
     tile(209, 56, "SHOTS", upgrade == 2);
-    for (int i = 0; i < Weapon::maxShots; ++i) {
-        float x = 193 + 16 * i;
-        bool active = i < g.shotCount();
+    const int shots = g.shotCount();
+    const int slots = std::max(Weapon::maxPermanentShots, shots);
+    const float pitch = 48.f / slots;
+    for (int i = 0; i < slots; ++i) {
+        float x = 185 + (i + .5f) * pitch;
+        bool active = i < shots;
         Color c = i < gun.pellets ? lime : sky;
-        box(x, 81, 13, 16, active ? c : 0x455b70);
+        box(x, 81, pitch - 3, 16, active ? c : 0x455b70);
         if (!active)
-            box(x, 81, 9, 12, ink);
+            box(x, 81, pitch - 7, 12, ink);
     }
 
     Color speed = tile(267, 54, "SPEED", upgrade == 3);
@@ -382,7 +385,7 @@ void battle(Game &g) {
         for (auto &ring : g.rings)
             shockwave(ring);
     if (g.crate.hits)
-        drawCrate(g.crate, g.extraShots());
+        drawCrate(g.crate);
     for (auto &s : g.sparks)
         box(s.x, s.y, s.life * 15, s.life * 15, s.color);
     for (auto &n : g.numbers)
@@ -423,7 +426,7 @@ void battle(Game &g) {
         label(168, 43, 1.28f, sky, "%s %d HITS", labels[g.lane.items[0]], g.lane.remaining);
     else if (g.crate.boost > 0)
         label(168, 43, 1.35f, g.crate.spread ? sky : gold, "%s  %dS",
-              g.crate.spread ? (g.extraShots() == 1 ? "+1 SHOT" : "+2 SHOTS") : "X2 DAMAGE",
+              g.crate.spread ? "+2 SHOTS" : "X2 DAMAGE",
               int(std::ceil(g.crate.boost)));
     weaponPanel(g);
     if (g.waves.elapsed < 1.3f)

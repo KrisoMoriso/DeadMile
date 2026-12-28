@@ -15,8 +15,8 @@ Both modes use 20-second waves and save separate best scores and highest waves o
 
 Drag anywhere to steer. A purple helmet marks a heavy, orange runners move quickly, and red door lights give 0.85 seconds of warning before a side ambush. Kill enemies within 2.2 seconds of each other to keep a streak alive. The multiplier reaches 5× at 20 kills.
 
-- **Split** adds a projectile at the cost of 15% damage. Volleys have a hard cap of three, including temporary boosts. At the cap, permanent Split upgrades stop appearing.
-- **Classic crates** add up to two shots (cyan) or double damage (gold). At three permanent shots all crates give double damage.
+- **Split** adds a projectile at the cost of 15% damage. At three permanent shots, Split stops appearing.
+- **Classic crates** add two shots (cyan) or double damage (gold) for six seconds. Cyan shots stack on top of permanent shots for up to five per volley. The SHOTS meter shows permanent shots in green and temporary shots in cyan.
 - **Lane targets** start at 15 hits. Each projectile contributes one hit regardless of damage or penetration. When a new target becomes active, its price locks at `ceil(volleys per second × projectiles per volley × (2.5 + 0.4 × completed waves))`. This keeps faster weapons from clearing the entire queue in seconds.
 - **Weapon tiers** change the gun model every three weapon upgrades up to Mk 4. Medkits do not advance the tier.
 

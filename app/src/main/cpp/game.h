@@ -39,7 +39,7 @@ struct Number {
     int value;
 };
 struct Weapon {
-    static constexpr int maxShots = 3;
+    static constexpr int maxPermanentShots = 3;
     static constexpr float spreadStep = .05f;
     int upgrades = 0;
     int tier() const { return std::min(4, 1 + upgrades / 3); }
@@ -107,10 +107,7 @@ struct Game {
     int streak = 0;
     float streakTime = 0;
     int multiplier() const { return std::min(5, 1 + streak / 5); }
-    int extraShots() const {
-        return crate.spread ? std::min(2, Weapon::maxShots - gun.pellets) : 0;
-    }
-    int shotCount() const { return gun.pellets + (crate.boost > 0 ? extraShots() : 0); }
+    int shotCount() const { return gun.pellets + (crate.boost > 0 && crate.spread ? 2 : 0); }
     int damage() const { return gun.damage * (crate.boost > 0 && !crate.spread ? 2 : 1); }
     void supply();
     void kill(Zombie &z);

@@ -92,18 +92,30 @@ static void multishotChecks() {
         g.crate.spread = true;
         g.crate.boost = 3;
         g.update();
-        assert(g.shotCount() == std::min(shots + 2, 3));
-        assert(g.damage() == g.gun.damage * (shots == 3 ? 2 : 1));
+        assert(g.shotCount() == shots + 2 && g.damage() == g.gun.damage);
         g.bullets.count = 0;
         g.cool = 0;
         g.fire();
         assert(g.bullets.count == g.shotCount());
         for (auto &b : g.bullets)
-            assert(b.vx >= b.vy * .05001f && b.vx <= -b.vy * .05001f);
+            assert(b.vx >= b.vy * .10001f && b.vx <= -b.vy * .10001f);
         g.gun.apply(2);
     }
     assert(g.gun.pellets == 3 && g.gun.upgrades == 2);
+    g.crate.boost = step;
+    g.supply();
+    assert(g.shotCount() == 3);
     g.crate = {};
+    g.crate.delay = 0;
+    g.supply();
+    assert(g.crate.hits == 3 && g.crate.spread);
+    for (int i = 0; i < 3; ++i)
+        g.bullets.add({g.crate.x, g.crate.y + 4, 0, -300, 10, 1, {}});
+    g.collide();
+    assert(g.shotCount() == 5 && g.crate.boost == 6);
+    for (int i = 0; i < 361; ++i)
+        g.supply();
+    assert(g.shotCount() == 3 && !g.gun.available(2));
     g.crate.delay = 0;
     g.supply();
     assert(g.crate.hits == 3 && !g.crate.spread);

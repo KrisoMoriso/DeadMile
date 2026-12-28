@@ -94,7 +94,7 @@ bool Weapon::available(int i) const {
     case 6:
         return rate < 26;
     case 2:
-        return pellets < maxShots;
+        return pellets < maxPermanentShots;
     case 3:
         return speed < 1150;
     case 4:
@@ -314,7 +314,7 @@ void Game::supply() {
             return;
         crate.x = random(2) ? 76 : 284;
         crate.y = 55;
-        crate.spread = !crate.spread && gun.pellets < Weapon::maxShots;
+        crate.spread = !crate.spread;
         crate.hits = 3;
         crate.delay = 10;
     }
@@ -476,9 +476,6 @@ void Game::update() {
         supply();
         gates();
     }
-    // A Split gate can fill the last slot while a crate is falling or active.
-    if (gun.pellets == Weapon::maxShots)
-        crate.spread = false;
     fire();
     collide();
     for (int i = enemies.count - 1; i >= 0; --i) {
