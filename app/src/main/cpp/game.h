@@ -73,7 +73,8 @@ struct Waves {
 struct UpgradeLane {
     static constexpr float x = 299, halfWidth = 34;
     std::array<int, 3> items{2, 0, 1};
-    int remaining = 18, cost = 18;
+    int remaining = 0, cost = 0;
+    void priceTarget(const Weapon &gun, int wave);
     float flash = 0;
 };
 struct Ambush {

@@ -26,6 +26,8 @@ void Game::start() {
     rings.count = 0;
     waves = {};
     lane = {};
+    if (laneMode)
+        lane.priceTarget(gun, waves.level);
     ambush = {};
     enemies.count = bullets.count = sparks.count = numbers.count = 0;
     screen = Screen::Play;
@@ -175,9 +177,13 @@ void Game::hitLane() {
         lane.items[i] = id;
         preview.apply(id);
     }
-    // Price at activation, so higher throughput cannot buy the whole queue instantly.
-    lane.remaining = lane.cost =
-        int(std::ceil(gun.rate * gun.pellets * (3.f + .5f * (waves.level - 1))));
+    lane.priceTarget(gun, waves.level);
+}
+
+void UpgradeLane::priceTarget(const Weapon &gun, int wave) {
+    // Lock the cost when the target reaches the front, even if a wave ends mid-target.
+    const float seconds = 2.5f + .4f * (wave - 1);
+    remaining = cost = int(std::ceil(gun.rate * gun.pellets * seconds));
 }
 
 // Sample a whole crowd once. Only move zombies into the active pool as they enter.

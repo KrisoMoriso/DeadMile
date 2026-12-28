@@ -114,17 +114,18 @@ static void modeChecks() {
     g.bestWave = 4;
     g.tap(180, g.center() + 124);
     assert(g.laneMode && g.best == 0 && g.bestWave == 1);
+    assert(g.lane.cost == 15 && g.lane.remaining == 15);
     g.waves.level = 3;
     auto hit = [&]() {
         g.bullets.add({299, g.laneY() + 25, 0, -470, 999, 7, {}});
         g.collide();
         assert(!g.bullets.count);
     };
-    for (int i = 0; i < 17; i++)
+    for (int i = 0; i < 14; i++)
         hit();
     assert(g.gun.pellets == 1 && g.lane.remaining == 1);
     hit();
-    assert(g.gun.pellets == 2 && g.lane.remaining == 48 && g.lane.items[0] == 0);
+    assert(g.gun.pellets == 2 && g.lane.remaining == 40 && g.lane.items[0] == 0);
     for (int i = 0; i < 60; i++) {
         int count = g.lane.remaining;
         for (int j = 0; j < count; j++)
@@ -134,7 +135,7 @@ static void modeChecks() {
     g.start();
     for (int i = 0; i < 400; i++)
         g.update();
-    assert(g.gateY < 0 && !g.crate.hits && g.lane.remaining == 18);
+    assert(g.gateY < 0 && !g.crate.hits && g.lane.remaining == 15);
     bool entered = false;
     for (auto &z : g.enemies)
         entered |= z.entryX != 0;

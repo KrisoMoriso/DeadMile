@@ -13,11 +13,11 @@ Both modes use 20-second waves and save separate best scores and highest waves o
 | **Classic Gates** | Move into one of two gates as it reaches the survivor. Shoot supply crates three times for a six-second boost. | Choose between two bonuses while keeping a safe route through the crowd. |
 | **Upgrade Lane** | Shoot the lowest target in the right-hand stack. The upper two show what comes next. | Spend time firing into the stack or move away to clear enemies. Partial progress stays. |
 
-Drag anywhere to steer. A purple helmet marks a heavy, orange runners move quickly, and red door lights give 0.85 seconds of warning before a side ambush. Kill enemies within 2.2 seconds of each other to keep a streak alive. The multiplier reaches 5Ă— at 20 kills.
+Drag anywhere to steer. A purple helmet marks a heavy, orange runners move quickly, and red door lights give 0.85 seconds of warning before a side ambush. Kill enemies within 2.2 seconds of each other to keep a streak alive. The multiplier reaches 5× at 20 kills.
 
 - **Split** adds a projectile at the cost of 15% damage. Volleys have a hard cap of three, including temporary boosts. At the cap, permanent Split upgrades stop appearing.
 - **Classic crates** add up to two shots (cyan) or double damage (gold). At three permanent shots all crates give double damage.
-- **Lane targets** start at 18 hits. Each projectile contributes one hit regardless of damage or penetration. When a new target becomes active, its price locks at `ceil(shots per second Ă— projectiles per volley Ă— (3 + 0.5 Ă— completed waves))`. This keeps faster weapons from clearing the entire queue in seconds.
+- **Lane targets** start at 15 hits. Each projectile contributes one hit regardless of damage or penetration. When a new target becomes active, its price locks at `ceil(volleys per second × projectiles per volley × (2.5 + 0.4 × completed waves))`. This keeps faster weapons from clearing the entire queue in seconds.
 - **Weapon tiers** change the gun model every three weapon upgrades up to Mk 4. Medkits do not advance the tier.
 
 Tap the top-right pause button to reach settings. Sound, effects and the frame cap are saved locally. Returning from the background pauses play. An unfinished run ends if the process exits.
@@ -49,9 +49,9 @@ The Android layer collects touch input and schedules frames. One JNI call per fr
 
 | Source | Responsibility |
 | --- | --- |
-| [MainActivity.java](app/src/main/java/me/krisomoriso/zombies/MainActivity.java) Â· [Pacer.java](app/src/main/java/me/krisomoriso/zombies/Pacer.java) | Lifecycle, touch, preferences and display callbacks. The surface renders on demand at a target of 60 FPS or 30 FPS in Eco mode. Static menus redraw on input or surface changes. |
+| [MainActivity.java](app/src/main/java/me/krisomoriso/zombies/MainActivity.java) · [Pacer.java](app/src/main/java/me/krisomoriso/zombies/Pacer.java) | Lifecycle, touch, preferences and display callbacks. The surface renders on demand at a target of 60 FPS or 30 FPS in Eco mode. Static menus redraw on input or surface changes. |
 | [native-lib.cpp](app/src/main/cpp/native-lib.cpp) | JNI bridge and fixed 60 Hz simulation. Catch-up is capped at 100 ms so a stall cannot trigger an unbounded update loop. |
-| [game.h](app/src/main/cpp/game.h) Â· [game.cpp](app/src/main/cpp/game.cpp) | Portable simulation, wave planning, weapons, upgrades and collisions. Fixed pools hold up to 512 enemies, 768 projectiles, 220 sparks and 40 damage numbers. |
+| [game.h](app/src/main/cpp/game.h) · [game.cpp](app/src/main/cpp/game.cpp) | Portable simulation, wave planning, weapons, upgrades and collisions. Fixed pools hold up to 512 enemies, 768 projectiles, 220 sparks and 40 damage numbers. |
 | [renderer.cpp](app/src/main/cpp/renderer.cpp) | Procedural sprites, lettering and effects share an instanced rectangle batch and one draw call. The playfield is 360 units wide and adapts vertically to the display. |
 | [Sounds.java](app/src/main/java/me/krisomoriso/zombies/Sounds.java) | Plays five short local PCM effects through Android SoundPool. |
 
