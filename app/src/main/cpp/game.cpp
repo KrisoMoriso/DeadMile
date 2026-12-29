@@ -21,12 +21,18 @@ void Game::start() {
     record().wave = std::max(record().wave, 1);
     gun = {};
     crate = {};
-    chest = {};
+    chests = {};
+    chestDelay = 5.5f;
     runCoins = 0;
+    puddles.count = 0;
+    goldTime = 0;
     streak = 0;
     streakTime = 0;
     rings.count = 0;
     waves = {};
+    roadOffset = 0;
+    prop = {};
+    objects = 0;
     lane = {};
     if (laneMode)
         lane.priceTarget(gun, waves.level);
@@ -213,131 +219,10 @@ void UpgradeLane::priceTarget(const Weapon &gun, int wave) {
     remaining = cost = int(std::ceil(gun.rate * gun.pellets * seconds));
 }
 
-// Sample a whole crowd once. Only move zombies into the active pool as they enter.
-static void planPack(Game &game) {
-    auto &w = game.waves;
-    if (w.packs)
-        w.shape = Formation((int(w.shape) + 1 + game.random(3)) % 4);
-    w.speed = (w.shape == Rush ? 102.f : 62.f) + std::min(w.level * 4, 84) + 6 * game.difficulty;
-    int depth = std::min(5, w.level / 2);
-    int rows = (w.shape == Cluster     ? 5
-                : w.shape == SplitPack ? 2
-                : w.shape == Rush      ? 4
-                                       : 3) +
-               depth;
-    w.cursor = w.pack.count = 0;
-    float anchor = w.packs++ == 0 ? 102.f : 65.f + game.random(231);
-    auto crowd = [&](int count, float center, float limit, int bombers, int heavies) {
-        float radius = std::sqrt(float(count)) * (w.shape == Rush ? 12.f : 14.f);
-        float rx = std::min(limit, radius * (.86f + game.random(39) * .01f));
-        float ry = radius * radius / rx;
-        center = std::clamp(center, 35.f + rx, 325.f - rx);
-        int start = w.pack.count;
-        for (int i = 0; i < count; ++i) {
-            Kind kind = i < heavies             ? Heavy
-                        : i < heavies + bombers ? Bomber
-                        : w.shape == Rush       ? Runner
-                                                : Walker;
-            // Keep the best fallback so even a crowded pack has bounded placement cost.
-            float best = -1;
-            Arrival chosen{};
-            for (int attempt = 0; attempt < 32; ++attempt) {
-                float u = (game.random(2001) - 1000) * .001f;
-                float v = (game.random(2001) - 1000) * .001f;
-                if (u * u + v * v > 1 && attempt < 31)
-                    continue;
-                float x = center + rx * u, y = ry * v;
-                float clearance = 1.e6f;
-                for (int j = start; j < w.pack.count; ++j) {
-                    auto &p = w.pack[j];
-                    float dx = x - p.x, dy = y - p.behind;
-                    float gap = (kind == Heavy || p.kind == Heavy) ? 23.f
-                                : w.shape == Rush                  ? 15.f
-                                                                   : 18.f;
-                    clearance = std::min(clearance, (dx * dx + dy * dy) / (gap * gap));
-                }
-                if (clearance > best) {
-                    best = clearance;
-                    chosen = {x, y, kind};
-                }
-                if (best >= 1)
-                    break;
-            }
-            w.pack.add(chosen);
-        }
-    };
-    int heavy = w.level >= 2 ? 1 : 0;
-    switch (w.shape) {
-    case Cluster:
-        crowd(3 * rows, anchor, 100, 2, heavy);
-        break;
-    case SplitPack:
-        crowd(4 * rows, 98, 60, 1, heavy);
-        crowd(5 * rows, 262, 60, 1, 2 * heavy);
-        break;
-    case Rush:
-        crowd(3 * rows, anchor, 90, 1, 0);
-        break;
-    case Swarm:
-        crowd(rows < 5 ? rows * rows : 9 * rows - 20, anchor, 140, 2, heavy);
-        break;
-    }
-    std::sort(w.pack.begin(), w.pack.end(),
-              [](const Arrival &a, const Arrival &b) { return a.behind < b.behind; });
-    float length = w.pack[w.pack.count - 1].behind - w.pack[0].behind;
-    w.spawn += std::max(29.f * rows, length) / w.speed + std::max(.28f, 1.35f - .13f * w.level);
-}
-
-void Game::advanceWave() {
-    auto &w = waves;
-    if ((w.elapsed += step) >= 20) {
-        w.elapsed -= 20;
-        ++w.level;
-        record().wave = std::max(record().wave, w.level);
-    }
-    w.spawn -= step;
-    if (w.cursor == w.pack.count && w.spawn <= 0) {
-        planPack(*this);
-        w.travel = w.pack[0].behind;
-    }
-    w.travel += w.speed * step;
-    while (w.cursor < w.pack.count && w.pack[w.cursor].behind <= w.travel) {
-        auto p = w.pack[w.cursor++];
-        float px = laneMode ? 35 + (p.x - 35) * .72f : p.x;
-        spawnZombie(px, 48 + w.travel - p.behind, p.kind, w.speed);
-    }
-}
-
-void Game::spawnZombie(float px, float py, Kind kind, float speed, float entryX) {
-    int base = kind == Heavy ? 62 : kind == Runner ? 10 : kind == Bomber ? 12 : 17;
-    constexpr float growthRate[] = {1.66f, 1.76f, 1.92f};
-    float growth = std::pow(growthRate[difficulty], float(std::min(waves.level - 1, 30)));
-    int life = int(std::min(1.e7f, base * growth));
-    float r = kind == Heavy ? 14.f : kind == Runner ? 8.f : 10.f;
-    enemies.add({px, py, r, speed, 0, life, life, kind, ++serial, entryX});
-}
-
-void Game::flank() {
-    auto &a = ambush;
-    a.open -= step;
-    if ((a.delay -= step) > 0)
-        return;
-    if (!a.pending) {
-        a.side = random(2) ? 1 : -1;
-        a.pending = std::min(5, 2 + waves.level / 3);
-        a.delay = .85f;
-        return;
-    }
-    float exit = 180 + a.side * (114 - random(64));
-    spawnZombie(180 + a.side * 168, doorY(a.side), Walker, 74 + std::min(56, waves.level * 4),
-                exit);
-    a.open = .45f;
-    a.delay = --a.pending ? .32f : std::max(3.5f, 7.f - waves.level * .25f);
-}
 void Game::supply() {
     crate.boost = std::max(0.f, crate.boost - step);
     crate.flash -= step;
-    if (!crate.hits) {
+    if (!crate.hits || crate.y >= line()) {
         if ((crate.delay -= step) > 0)
             return;
         crate.x = random(2) ? 76 : 284;
@@ -346,33 +231,50 @@ void Game::supply() {
         crate.hits = 3;
         crate.delay = 10;
     }
-    crate.y += (line() - 55) * step / 5;
-    if (crate.y >= line())
-        crate.hits = 0;
 }
 
+bool Game::hasChest() const {
+    for (const auto &c : chests)
+        if (c.hits && c.y < line())
+            return true;
+    return false;
+}
 void Game::dropCoins() {
-    auto &c = chest;
-    c.flash -= step;
-    c.rewardTime -= step;
-    if (!c.hits) {
-        if ((c.delay -= step) > 0)
-            return;
-        // A separate predictable route keeps the original horde and gate RNG intact.
+    for (auto &c : chests) {
+        c.flash -= step;
+        c.rewardTime -= step;
+    }
+    if ((chestDelay -= step) > 0)
+        return;
+    for (auto &c : chests) {
+        if (c.hits || c.rewardTime > 0)
+            continue;
         constexpr float route[] = {138, 220, 125, 190};
-        c.x = route[(waves.level - 1) % 4];
+        int offset = waves.event == GoldRush ? int(waves.elapsed / 6.6f) : 0;
+        c.x = route[(waves.level - 1 + offset) % 4];
         c.y = 55;
         c.hits = CoinCrate::required;
         c.reward = chestRewards[difficulty];
-        c.delay = 20;
+        chestDelay += waves.event == GoldRush ? 6.6f : 20;
+        break;
     }
-    c.y += (line() - 55) * step / 6;
-    c.delay -= step;
-    if (c.y >= line())
-        c.hits = 0;
 }
 
+void Game::bank(int amount) {
+    wallet += amount;
+    runCoins += amount;
+    record().coins = std::max(record().coins, runCoins);
+    cues |= Upgrade;
+}
 void Game::kill(Zombie &z) {
+    if (z.type == Volatile)
+        puddles.add({z.x, z.y});
+    if (z.type == Golden) {
+        bank(1);
+        goldX = z.x;
+        goldY = z.y;
+        goldTime = 1;
+    }
     ++streak;
     streakTime = chainWindow;
     int points = z.type == Heavy ? 50 : z.type == Runner ? 15 : z.type == Bomber ? 25 : 10;
@@ -390,7 +292,8 @@ void Game::kill(Zombie &z) {
 void Game::fire() {
     if ((cool -= step) > 0)
         return;
-    if (!laneMode && enemies.count == 0 && !crate.hits && !chest.hits) {
+    if (!laneMode && enemies.count == 0 && (!crate.hits || crate.y >= line()) && !hasChest() &&
+        (!prop.shootable() || prop.y >= line())) {
         cool = 0;
         return;
     }
@@ -418,10 +321,43 @@ void Game::collide() {
     auto cell = [](float v, int n) { return std::clamp(int(v / 40), 0, n - 1); };
     for (int i = 0; i < enemies.count; i++) {
         auto &z = enemies[i];
+        z.guard = -1;
         int k = cell(z.y, rows) * cols + cell(z.x, cols);
         links[i] = heads[k];
         heads[k] = i;
     }
+    auto nearby = [&](float x, float y, float radius, auto visit) {
+        for (int row = cell(y - radius, rows); row <= cell(y + radius, rows); ++row)
+            for (int col = cell(x - radius, cols); col <= cell(x + radius, cols); ++col)
+                for (int j = heads[row * cols + col]; j >= 0; j = links[j]) {
+                    auto &z = enemies[j];
+                    float dx = x - z.x, dy = y - z.y;
+                    if (z.hp > 0 && dx * dx + dy * dy <= radius * radius)
+                        visit(j);
+                }
+    };
+    for (int i = 0; i < enemies.count; i++) {
+        auto &source = enemies[i];
+        if (source.hp <= 0 || source.stun > 0 || source.y < 68)
+            continue;
+        if (source.type == Shield) {
+            nearby(source.x, source.y, 76, [&](int j) {
+                auto &z = enemies[j];
+                if (z.type != Shield && z.y < source.y && std::abs(z.x - source.x) < 20)
+                    z.guard = i;
+            });
+        } else if (source.type == Medic && (source.ability -= step) <= 0) {
+            source.ability = 1.5f;
+            nearby(source.x, source.y, 70, [&](int j) {
+                auto &z = enemies[j];
+                if (z.type == Medic || z.hp == z.maxHp)
+                    return;
+                z.hp = std::min(z.maxHp, z.hp + std::max(1, z.maxHp / 8));
+                z.healed = .3f;
+            });
+        }
+    }
+    bool broken = false;
     // Each living -> dead transition can enqueue at most one blast.
     int queue[512], tail = 0;
     auto damageTarget = [&](int index, int amount) {
@@ -445,26 +381,30 @@ void Game::collide() {
             bullets.erase(i);
             continue;
         }
-        auto hitsBox = [&](float x, float y, float radius) {
+        auto hitsBox = [&](float x, float y, float width, float height) {
             float u = x - b.x, v = y - b.y;
             float t = std::clamp((u * dx + v * dy) * inv, 0.f, 1.f);
-            return std::abs(u - t * dx) < radius && std::abs(v - t * dy) < radius;
+            return std::abs(u - t * dx) < width && std::abs(v - t * dy) < height;
         };
-        if (chest.hits && hitsBox(chest.x, chest.y, 20)) {
+        bool hitChest = false;
+        for (auto &chest : chests) {
+            if (!chest.hits || chest.y >= line() || !hitsBox(chest.x, chest.y, 20, 20))
+                continue;
             chest.flash = .08f;
             burst(chest.x, chest.y, 4, 0xffc457);
             if (!--chest.hits) {
-                wallet += chest.reward;
-                runCoins += chest.reward;
-                record().coins = std::max(record().coins, runCoins);
+                bank(chest.reward);
                 chest.rewardTime = 1.2f;
-                cues |= Upgrade;
                 burst(chest.x, chest.y, 24, 0xffdc64);
             }
+            hitChest = true;
+            break;
+        }
+        if (hitChest) {
             bullets.erase(i);
             continue;
         }
-        if (crate.hits && hitsBox(crate.x, crate.y, 17)) {
+        if (crate.hits && crate.y < line() && hitsBox(crate.x, crate.y, 17, 17)) {
             crate.flash = .08f;
             burst(crate.x, crate.y, 6, 0xffc457);
             if (--crate.hits == 0) {
@@ -472,6 +412,13 @@ void Game::collide() {
                 cues |= Upgrade;
                 burst(crate.x, crate.y, 20, 0x55edff);
             }
+            bullets.erase(i);
+            continue;
+        }
+        if (prop.shootable() && prop.y < line() && hitsBox(prop.x, prop.y, prop.width(), 15)) {
+            prop.flash = .09f;
+            broken = --prop.hits == 0;
+            burst(prop.x, prop.y, 5, 0xffcb58);
             bullets.erase(i);
             continue;
         }
@@ -486,36 +433,62 @@ void Game::collide() {
                     float t = std::clamp((u * dx + v * dy) * inv, 0.f, 1.f);
                     u -= t * dx;
                     v -= t * dy;
-                    if (u * u + v * v > (z.r + 3) * (z.r + 3))
+                    if (u * u + v * v > (z.r + 3) * (z.r + 3) &&
+                        !(z.type == Shield && hitsBox(z.x, z.y + shieldOffset, shieldHalfWidth + 2,
+                                                      shieldHalfHeight + 2)))
                         continue;
-                    if (std::find(b.ids.begin(), b.ids.end(), z.id) != b.ids.end())
+                    int victim = z.guard >= 0 && enemies[z.guard].hp > 0 ? z.guard : j;
+                    auto &target = enemies[victim];
+                    if (std::find(b.ids.begin(), b.ids.end(), target.id) != b.ids.end())
                         continue;
-                    b.ids[--b.hits] = z.id;
+                    b.ids[--b.hits] = target.id;
                     if (effects)
-                        numbers.add({z.x, z.y - 13, .45f, b.damage});
-                    damageTarget(j, b.damage);
+                        numbers.add({target.x, target.y - 13, .45f, b.damage});
+                    damageTarget(victim, b.damage);
+                    // Even a lethal shot stops at the plate, including redirected hits.
+                    if (target.type == Shield)
+                        b.hits = 0;
                 }
         b.x += dx;
         b.y += dy;
-        if (!b.hits || b.y < 0 || b.x < 0 || b.x > 360)
+        if (!b.hits || b.y < 0 || b.y > height || b.x < 0 || b.x > 360)
             bullets.erase(i);
+    }
+    // Emit secondary shots only after iterating the bullet pool.
+    if (broken) {
+        float px = prop.x, py = prop.y;
+        if (prop.type == Ammo) {
+            for (int i = 0; i < 24; i++) {
+                float angle = i * 6.2831853f / 24;
+                bullets.add({px,
+                             py,
+                             440 * std::cos(angle),
+                             440 * std::sin(angle),
+                             scaledHealth(20),
+                             2,
+                             {}});
+            }
+            cues |= Shot;
+        } else {
+            bool stun = prop.type == Transformer;
+            float radius = prop.type == Car ? 128 : 96;
+            int force = scaledHealth(prop.type == Car ? 80 : 38);
+            nearby(px, py, radius, [&](int i) {
+                if (stun)
+                    enemies[i].stun = 2;
+                else
+                    damageTarget(i, force);
+            });
+            if (effects)
+                rings.add({px, py, .24f, radius, stun ? 0x55e6efu : 0xffc457u});
+            cues |= Boom;
+            shake = std::max(shake, .12f);
+        }
     }
     // Reuse the collision grid. Resolve cascades before compacting the pool.
     for (int q = 0; q < tail; q++) {
         auto &source = enemies[queue[q]];
-        int top = cell(source.y - blastRadius, rows), bottom = cell(source.y + blastRadius, rows);
-        int leftCell = cell(source.x - blastRadius, cols),
-            rightCell = cell(source.x + blastRadius, cols);
-        for (int row = top; row <= bottom; row++)
-            for (int col = leftCell; col <= rightCell; col++)
-                for (int j = heads[row * cols + col]; j >= 0; j = links[j]) {
-                    auto &z = enemies[j];
-                    if (z.hp <= 0)
-                        continue;
-                    float dx = z.x - source.x, dy = z.y - source.y;
-                    if (dx * dx + dy * dy <= blastRadius * blastRadius)
-                        damageTarget(j, source.maxHp * 2);
-                }
+        nearby(source.x, source.y, blastRadius, [&](int j) { damageTarget(j, source.maxHp * 2); });
     }
 }
 void Game::update() {
@@ -531,6 +504,7 @@ void Game::update() {
     for (int i = rings.count - 1; i >= 0; --i)
         if ((rings[i].life -= step) <= 0)
             rings.erase(i);
+    scrollRoad();
     advanceWave();
     dropCoins();
     flank();
@@ -542,39 +516,7 @@ void Game::update() {
     }
     fire();
     collide();
-    for (int i = enemies.count - 1; i >= 0; --i) {
-        auto &z = enemies[i];
-        if (z.hp <= 0) {
-            enemies.erase(i);
-            continue;
-        }
-        z.previousX = z.x;
-        z.previousY = z.y;
-        if (z.entryX != 0) {
-            float delta = z.entryX - z.x;
-            z.x += std::clamp(delta, -105 * step, 105 * step);
-            if (std::abs(delta) <= 105 * step)
-                z.entryX = 0;
-            z.y += 39 * step;
-        } else
-            z.y += z.speed * step;
-        z.flash -= step;
-        float dx = x - z.x, dy = line() - z.y;
-        if (dy < (laneMode ? 210 : 134) + 16 * difficulty && dy > 0)
-            z.x += std::clamp(dx, -60.f, 60.f) * step * .72f;
-        if (dx * dx + dy * dy < (z.r + 12) * (z.r + 12)) {
-            if (immune <= 0) {
-                hp = std::max(0, hp - (z.type == Heavy ? 30 : 15));
-                immune = .62f;
-                shake = .2f;
-                cues |= Hurt;
-                if (!hp)
-                    screen = Screen::Lost;
-            }
-            enemies.erase(i);
-        } else if (z.y > height + 22)
-            enemies.erase(i);
-    }
+    moveEnemies();
     if (effects) {
         for (int i = sparks.count - 1; i >= 0; --i) {
             auto &s = sparks[i];

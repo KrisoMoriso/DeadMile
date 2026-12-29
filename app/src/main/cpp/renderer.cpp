@@ -85,12 +85,11 @@ void label(float x, float y, float s, Color c, const char *fmt, T... args) {
     std::snprintf(buf, sizeof buf, fmt, args...);
     text(x, y, buf, s, c);
 }
-void road(float h, float time) {
+void road(float h, float scroll) {
     rect(-6, 0, 372, h, 0x182637);
     rect(19, 0, 322, h, 0x394659);
     rect(30, 0, 300, h, 0x323d50);
-    float scroll = std::fmod(time * 52, 96.f);
-    for (float y = scroll - 96; y < h; y += 96) {
+    for (float y = scroll - roadPeriod; y < h; y += roadPeriod) {
         for (int x : {94, 179, 264})
             rect(x, y, 3, 33, 0x566173);
         for (int x : {9, 346}) {
@@ -111,6 +110,36 @@ void zombie(float x, float y, int type, float s, bool hit, float stride) {
     if (type == Bomber && !hit) {
         skin = 0xff4056;
         coat = 0x9c1838;
+    }
+    if (!hit) {
+        switch (type) {
+        case Splitter:
+            skin = 0xef94ff;
+            coat = 0xa23d93;
+            break;
+        case Shield:
+            skin = 0x94bbda;
+            coat = 0x375273;
+            break;
+        case Medic:
+            skin = 0x70e2ae;
+            coat = white;
+            break;
+        case Leaper:
+            skin = sky;
+            coat = 0x217ea1;
+            break;
+        case Volatile:
+            skin = 0xddff37;
+            coat = 0x629914;
+            break;
+        case Golden:
+            skin = gold;
+            coat = 0xc68121;
+            break;
+        default:
+            break;
+        }
     }
     auto part = [&](float a, float b, float w, float h, Color c) {
         box(x + a * s, y + b * s, w * s, h * s, c);
@@ -139,8 +168,60 @@ void zombie(float x, float y, int type, float s, bool hit, float stride) {
         part(0, 6, 3, 4, white);
         part(0, -12, 4, 4, gold);
     }
+    if (type == Splitter) {
+        for (int k : {-1, 1}) {
+            part(k * 7, -10, 7, 7, ink);
+            part(k * 7, -10, 4, 4, skin);
+        }
+        part(0, 6, 2, 7, ink);
+    } else if (type == Shield) {
+        part(0, -11, 19, 5, ink);
+        part(0, -12, 16, 3, sky);
+    } else if (type == Medic) {
+        part(0, -10, 17, 8, white);
+        part(0, -10, 7, 3, red);
+        part(0, -10, 3, 7, red);
+    } else if (type == Leaper) {
+        for (int k : {-1, 1}) {
+            part(k * 9, 10, 6, 8, sky);
+            part(k * 9, 6, 6, 3, ink);
+        }
+    } else if (type == Volatile) {
+        part(0, 5, 8, 7, ink);
+        part(0, 5, 4, 4, lime);
+        for (int k : {-1, 1})
+            part(k * 8, -7, 4, 5, lime);
+    } else if (type == Golden) {
+        part(0, -11, 19, 4, gold);
+        for (int i : {-7, 0, 7})
+            part(i, -14, 4, 5, gold);
+        part(0, 6, 6, 6, white);
+    }
     if (type == 1)
         part(0, 4, 10, 2, gold);
+}
+void shieldPlate(const Zombie &z) {
+    float x = z.x, y = z.y + shieldOffset;
+    Color rim = z.flash > 0 ? white : sky;
+    // Stepped lower edge, steel corners and a central white chevron.
+    box(x, y, 2 * shieldHalfWidth, 2 * shieldHalfHeight, ink);
+    box(x, y + 10, 24, 5, ink);
+    box(x, y + 13, 12, 4, ink);
+    box(x, y, 32, 16, rim);
+    box(x, y + 9, 20, 3, rim);
+    box(x, y + 11, 10, 3, rim);
+    box(x, y, 26, 12, 0x174479);
+    box(x, y + 7, 16, 3, 0x174479);
+    for (int k : {-1, 1}) {
+        box(x + k * 14, y, 2, 10, white);
+        box(x + k * 6, y - 2, 5, 4, white);
+        box(x + k * 3, y + 1, 4, 4, white);
+    }
+    box(x, y + 4, 4, 4, white);
+    if (z.hp < z.maxHp) {
+        box(x, z.y - 21, 32, 5, ink);
+        rect(x - 15, z.y - 22.5f, 30.f * z.hp / z.maxHp, 3, sky);
+    }
 }
 void hero(float x, float y, float pulse, int tier, int color, int skin) {
     const auto &suit = suits[color];
@@ -373,12 +454,12 @@ void drawChest(const CoinCrate &c, float y) {
 }
 void shockwave(const Blast &b) {
     constexpr float dirs[][2] = {{1, 0}, {.924f, .383f}, {.707f, .707f}, {.383f, .924f}, {0, 1}};
-    float t = b.life / .24f, r = blastRadius * (1 - t * t);
+    float t = b.life / .24f, r = b.radius * (1 - t * t);
     for (int sx : {-1, 1})
         for (int sy : {-1, 1})
             for (auto &d : dirs)
                 box(b.x + sx * d[0] * r, b.y + sy * d[1] * r, 9 * t + 2, 9 * t + 2,
-                    t > .65f ? white : gold);
+                    t > .65f ? white : b.color);
     if (t > .68f) {
         box(b.x, b.y, 70, 7, red);
         box(b.x, b.y, 8, 60, gold);
@@ -473,6 +554,60 @@ void weaponPanel(const Game &g) {
     Color pierce = tile(326, 58, "PIERCE", upgrade == 4);
     label(326, 81, 2.1f, pierce, "%d", gun.pierce);
 }
+void roadObject(const RoadObject &p, float dt) {
+    float x = p.x, y = p.y - roadSpeed * dt, w = p.width();
+    Color body = p.flash > 0             ? white
+                 : p.type == Barrel      ? 0xe33629
+                 : p.type == Car         ? 0xac4932
+                 : p.type == Transformer ? 0x268ab4
+                 : p.type == Ammo        ? 0x54762e
+                                         : 0x98603f;
+    box(x, y + 3, w * 2 + 4, 30, ink);
+    box(x, y, w * 2, 26, body);
+    switch (p.type) {
+    case Barrel:
+        for (int k : {-1, 1})
+            box(x, y + k * 9, 28, 3, ink);
+        box(x, y + 2, 10, 8, gold);
+        box(x + 2, y - 3, 4, 5, gold);
+        box(x, y + 4, 4, 4, white);
+        break;
+    case Car:
+        box(x, y - 3, 34, 13, ink);
+        box(x, y - 4, 30, 7, muted);
+        box(x - 6, y - 4, 3, 9, ink);
+        for (int k : {-1, 1}) {
+            box(x + k * 14, y + 9, 8, 4, gold);
+            box(x + k * 16, y + 14, 6, 4, ink);
+        }
+        break;
+    case Transformer:
+        for (int k : {-1, 1})
+            box(x + k * 8, y - 14, 4, 7, white);
+        box(x + 2, y - 5, 5, 8, white);
+        box(x, y, 11, 4, white);
+        box(x - 2, y + 5, 5, 8, white);
+        break;
+    case Barricade:
+        for (int k : {-1, 1})
+            box(x + k * 27, y, 7, 32, ink);
+        box(x, y, 2 * w, 12, gold);
+        for (int i = -3; i <= 3; i++) {
+            box(x + i * 10, y + 3, 5, 6, ink);
+            box(x + i * 10 + 3, y - 3, 5, 6, ink);
+        }
+        break;
+    case Ammo:
+        for (int i : {-6, 0, 6}) {
+            box(x + i, y, 4, 13, gold);
+            box(x + i, y - 7, 2, 3, white);
+        }
+        break;
+    }
+    if (p.hits > 1)
+        for (int i = 0; i < p.hits; i++)
+            box(x + (i - (p.hits - 1) * .5f) * 6, y - 17, 4, 3, white);
+}
 void battle(Game &g, float fraction) {
     // At high refresh, draw between simulation ticks. Predict steering to avoid input lag.
     const float back = g.fps == 120 && g.time > 0 ? 1 - fraction : 0;
@@ -489,16 +624,45 @@ void battle(Game &g, float fraction) {
     scaleY = (g.height - hudBottom) / (g.height - roadTop);
     shiftY = hudBottom - roadTop * scaleY;
     offset = g.effects ? g.shake * 16 * std::sin(g.time * 124) : 0;
-    road(g.height, g.time - dt);
+    road(g.height, g.roadOffset - roadSpeed * dt);
     buildings(g);
     if (g.laneMode)
         drawLane(g);
+    for (auto &p : g.puddles) {
+        float y = p.y - roadSpeed * dt;
+        box(p.x, y, 51, 14, 0x59801b, 210);
+        box(p.x, y, 35, 25, 0x59801b, 210);
+        for (int k : {-1, 0, 1})
+            box(p.x + k * 13, y + 4 * std::sin(g.time * 9 + k), 6, 4, lime);
+    }
     for (auto &enemy : g.enemies) {
+        if (enemy.type == Leaper && enemy.ability > 0) {
+            for (int i = 1; i <= 8; i++) {
+                float t = i * .125f;
+                box(enemy.x + (enemy.aim - enemy.x) * t, enemy.y + (g.line() - enemy.y) * t, 4, 5,
+                    red);
+            }
+            for (int k : {-1, 1})
+                box(enemy.aim + 18 * k, g.line(), 4, 30, red);
+            box(enemy.aim, g.line() + 21, 39, 4, red);
+        }
         auto z = position(enemy);
         zombie(z.x, z.y, z.type, z.r * .1f, z.flash > 0, ((int(g.time * 9) + z.id) & 1) ? 2 : -2);
+        if (z.healed > 0)
+            text(z.x + 10, z.y - 12, "+", 1.7f, lime);
+        if (z.guard >= 0)
+            box(z.x, z.y - 14, 12, 2, sky);
+        if (z.stun > 0)
+            text(z.x, z.y - 17, "Z", 1.3f, sky);
         if (z.hp < z.maxHp && z.type == 2)
             rect(z.x - 12, z.y - 22, 24.f * z.hp / z.maxHp, 2, red);
     }
+    // Draw the shield over the pack regardless of enemy pool order.
+    for (auto &enemy : g.enemies)
+        if (enemy.type == Shield)
+            shieldPlate(position(enemy));
+    if (g.prop.hits)
+        roadObject(g.prop, dt);
     for (auto &b : g.bullets) {
         float x = b.x - b.vx * dt, y = b.y - b.vy * dt;
         box(x, y + 4, 4, 14,
@@ -512,7 +676,7 @@ void battle(Game &g, float fraction) {
             shockwave(ring);
     if (g.crate.hits) {
         auto crate = g.crate;
-        crate.y -= dt * (g.line() - 55) / 5;
+        crate.y -= dt * roadSpeed;
         drawCrate(crate);
     }
     for (auto &s : g.sparks)
@@ -523,24 +687,41 @@ void battle(Game &g, float fraction) {
         gate(99, gateY, g.left, sky, player < 180);
         gate(261, gateY, g.right, gold, player >= 180);
     }
-    if (g.chest.hits)
-        drawChest(g.chest, g.chest.y - dt * (g.line() - 55) / 6);
-    if (g.chest.rewardTime > 0) {
-        float y = g.chest.y - 30 - (1.2f - g.chest.rewardTime) * 28;
-        box(g.chest.x, y, 96, 19, ink);
-        label(g.chest.x, y, 1.55f, gold, "+%d COINS", g.chest.reward);
+    if (g.goldTime > 0)
+        text(g.goldX, std::max(106.f, g.goldY - 35 * (1 - g.goldTime)), "+1", 2, gold);
+    for (const auto &chest : g.chests) {
+        if (chest.hits)
+            drawChest(chest, chest.y - dt * roadSpeed);
+        if (chest.rewardTime > 0) {
+            float y = chest.y - 30 - (1.2f - chest.rewardTime) * 28;
+            box(chest.x, y, 96, 19, ink);
+            label(chest.x, y, 1.55f, gold, "+%d COINS", chest.reward);
+        }
     }
     // Keep contact threats visible even while the gate is over the player.
     if (gateY > g.line() - 155) {
         for (auto &enemy : g.enemies) {
             auto z = position(enemy);
-            if (z.y > g.line() - 105 && std::abs(z.y - gateY) < 40)
+            if (z.y > g.line() - 105 && std::abs(z.y - gateY) < 40) {
                 zombie(z.x, z.y, z.type, z.r * .1f, z.flash > 0, 1);
+                if (z.type == Shield)
+                    shieldPlate(z);
+            }
         }
     }
+    float lift = 0;
+    if (g.prop.hits && g.prop.type == Barricade) {
+        float t = (g.prop.y - roadSpeed * dt - g.line()) / 22;
+        float overlap =
+            std::clamp((g.prop.width() + 10 - std::abs(player - g.prop.x)) / 12, 0.f, 1.f);
+        lift = 12 * overlap * std::max(0.f, 1 - t * t);
+        if (lift > 0)
+            box(player, g.line() + 13, 25, 6, ink, 150);
+    }
     if (g.immune > 0)
-        box(player, g.line(), 37, 37, red, 140);
-    hero(player, g.line(), g.cool + 0.032f - 1 / g.gun.rate, g.gun.tier(), g.color, g.weaponSkin);
+        box(player, g.line() - lift, 37, 37, red, 140);
+    hero(player, g.line() - lift, g.cool + 0.032f - 1 / g.gun.rate, g.gun.tier(), g.color,
+         g.weaponSkin);
     offset = 0;
     scaleY = 1;
     shiftY = 0;
@@ -567,6 +748,17 @@ void battle(Game &g, float fraction) {
     coin(317, 46);
     label(340, 46, g.runCoins >= 1000 ? 1.03f : 1.28f, gold, "%d", g.runCoins);
     weaponPanel(g);
+    if (g.waves.upcoming || g.waves.event) {
+        bool warning = g.waves.upcoming != Ordinary;
+        const char *name = eventNames[warning ? g.waves.upcoming : g.waves.event];
+        Color accent = warning ? gold : red;
+        float y = hudBottom + 11;
+        box(180, y, 252, 21, ink, 235);
+        for (int k : {-1, 1})
+            box(180 + k * 124, y, 4, 21, accent);
+        label(180, y, 1.48f, accent, warning ? "NEXT  %s  %d" : "%s  %d", name,
+              int(std::ceil(20 - g.waves.elapsed)));
+    }
     if (g.waves.elapsed < 1.3f)
         label(180, g.center() - 75, 3.3f, gold, "WAVE %d", g.waves.level);
 }

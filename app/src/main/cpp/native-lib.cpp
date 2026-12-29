@@ -48,6 +48,8 @@ extern "C" JNIEXPORT void JNICALL JNI(snapshot)(JNIEnv *env, jclass, jintArray d
 }
 extern "C" JNIEXPORT void JNICALL JNI(create)(JNIEnv *env, jclass, jintArray data, jint options) {
     initGraphics();
+    if (!game.serial)
+        game.seed = uint32_t(std::chrono::steady_clock::now().time_since_epoch().count()) | 1u;
     jint values[profileSize];
     env->GetIntArrayRegion(data, 0, profileSize, values);
     for (int i = 0; i < 6; ++i)

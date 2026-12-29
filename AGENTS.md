@@ -27,3 +27,92 @@ These instructions apply throughout this Android project. Keep the public README
 - Keep the simulation on the GL thread at 60 fixed steps per second. Use display callbacks and on-demand rendering with 60 FPS by default and optional 30 and 120 FPS targets. Stop work in the background. Avoid busy loops, wake locks, services and unnecessary JNI calls.
 - Keep entity storage bounded and contiguous, collisions spatially partitioned and rendering batched. Profile before adding workers or trading clarity for optimization. Distinguish CPU submission time from GPU execution and sustained power measurements.
 - When changing the packed JNI result, check both `native-lib.cpp` and `MainActivity.java`. Verify mode switching, pause, restart and record persistence after changes to session state.
+
+## Design direction and backlog
+
+Sections 1, 5 and 9 document approved v1.3 gameplay. Preserve those rules and their regression checks in `checks.cpp` unless the owner requests changes. The other sections are proposals. Follow the owner's next request to choose what to implement. Normal difficulty feels good to the owner. Preserve that baseline and focus on giving players different decisions and memorable moments across runs. Keep horizontal aiming manual, rewards permanent and play fully offline. Avoid daily chores, expiring rewards, ads, accounts and artificial waiting.
+
+### Suggested sequence
+
+| Milestone | Scope |
+| --- | --- |
+| 1.2 | Published with difficulties, coin chests, Locker, separate Dev app and tablet layout. |
+| 1.3 | Implemented and approved. Special waves, road objects and new zombies (1, 5, 9). |
+| 1.4 | Weapon evolutions and build variety (2). |
+| 1.5 | Boss encounters (3). |
+| 1.6 | Changing environments, achievements and statistics (4, 7, 8). |
+
+Overdrive and starting weapons (6, 10) have no assigned milestone. Check current code and tags before relying on this snapshot. No release or publication is scheduled automatically.
+
+### 1. Special waves
+
+Announce a random event three seconds before every fifth wave in both modes. Avoid consecutive repeats and keep existing enemies on the road. Coordinate future boss waves so the two systems do not accidentally overlap.
+
+- **Stampede** fills the road with tightly packed, weaker walkers.
+- **Blitz** sends only runners.
+- **Demolition** clusters bombers for large chain reactions.
+- **Ambush** sends hordes through side doors with warning lights.
+- **Armored Division** sends slow, heavily armored enemies.
+- **The Swarm** uses large numbers of smaller zombies.
+- **Gold Rush** speeds up packs and spawns three coin chests. Allow multiple unopened chests on the road so missing one never delays the next.
+
+### 2. Weapon evolutions
+
+Offer a choice of two abilities at weapon milestones. For example, at MK3 let the player choose sustained incendiary damage against tanks or electric arcs between nearby enemies. Other choices include an explosive round every tenth shot, slowing cryogenic rounds, road-edge ricochets, periodic penetrating railgun beams and occasional triple-damage critical hits with distinct red numbers. Keep the primary volley aimed straight ahead. Account for Upgrade Lane's lack of gates.
+
+### 3. Boss fights
+
+Consider a boss every tenth wave with clear attack warnings, destructible targets, coins and a special upgrade on victory.
+
+- **The Juggernaut** has two breakable shoulder plates, an exposed weak point and a telegraphed lane charge.
+- **The Mother** advances slowly while spawning smaller zombies, forcing the player to divide fire.
+- **The Convoy** is an armored vehicle overrun by zombies. Breaking individual sections releases hordes.
+
+### 4. Changing environments
+
+Show distance traveled through procedural scenery and palette changes. Suggested progression is abandoned city (waves 1–5), industrial district (6–10), destroyed highway (11–15), military checkpoint (16–20), underground tunnel (21–25) and nuclear wasteland (26–30). Keep road boundaries, projectiles, doors and enemy silhouettes legible. Plan how the sequence continues in endless play.
+
+### 5. Road objects and ground movement
+
+- Keep road objects, acid pools, coin chests and both weapon crates fixed to the pavement. Use `Game::scrollRoad()` and the same `roadSpeed` as the lane markings, including interpolation at 120 FPS. Avoid independent travel timers. Unopened crates remain visible past the player until offscreen.
+- The striped barricade is indestructible. It holds zombies back as the pavement moves. Bullets pass over it without losing damage or penetration. When aligned, the player automatically vaults over it while steering and firing normally. Zombies held against it cannot deal contact damage during the crossing.
+- Barrels explode in one hit and cars in five. Transformers stun nearby enemies for two seconds. Ammo boxes fire 24 radial rounds. Keep blast processing bounded and reuse the collision grid.
+
+### 6. Overdrive
+
+Consecutive kills fill a meter. A full meter automatically triggers about five seconds of faster fire, a glowing weapon, distinctive projectiles, stronger impacts and an activation sound. Respect sound and effects settings. Test whether powerful builds can sustain the bonus indefinitely.
+
+### 7. Achievements and exclusive cosmetics
+
+Track achievements locally and grant permanent, cosmetic-only unlocks. These are initial ideas for goals and rewards.
+
+| Goal | Reward |
+| --- | --- |
+| Kill 10,000 zombies across runs | Crimson suit |
+| Reach wave 20 on Hard | Obsidian weapon skin |
+| Reach wave 10 without taking damage | Whiteout suit |
+| Reach a 250-kill streak | Inferno weapon skin |
+| Detonate 15 bombers in one chain | Reactor skin |
+| Score 2 million points | Royal Navy suit |
+| Defeat every boss | Apocalypse suit |
+
+Keep Royal Navy visually distinct from the existing Navy suit. Preserve saved ownership bits, equipped items, wallet and previous records.
+
+### 8. Post-game and lifetime statistics
+
+Show new records, wave reached, survival time, kills, shots fired, accuracy, longest streak, damage dealt, coins earned and final weapon build on the results screen. Keep Retry easy to reach. Add lifetime statistics accessible from the main menu. Define how multishot, penetration and chain kills count before implementing accuracy and damage totals.
+
+### 9. New zombie types
+
+- **Splitter** divides into two smaller zombies when killed away from the player, subject to pool capacity.
+- **Shield bearer** has 54 base HP before scaling. Direct hits and shots intercepted for nearby zombies behind it consume all remaining penetration, even on a killing blow. Match the collision area to the broad blue shield. Draw its white chevron above the crowd, show a cyan health bar when damaged and mark protected enemies with a cyan line.
+- **Leaper** signals a jump toward the player's position.
+- **Medic** regenerates nearby zombies.
+- **Volatile** leaves acid fixed to the pavement. Allow 0.35 seconds of grace on creation, then keep it hazardous until it scrolls offscreen. Never expire it on a timer.
+- **Golden zombie** is a rare, fast coin carrier worth one extra coin on any difficulty.
+
+Use distinct silhouettes and warnings so players can prioritize targets by steering. Bound secondary spawns and use spatial queries for nearby effects.
+
+### 10. Starting weapon selection
+
+Let players spend earned coins to unlock alternative starting weapons. Keep the assault rifle competitive. Consider a slow, wide-spread shotgun, low-damage rapid minigun, high-damage penetrating sniper rifle, slow area-damage grenade launcher and short-range continuous flamethrower. Keep weapon mechanics separate from purchased skins and check how each interacts with Split, fire-rate upgrades and hit-based crate and Lane costs.

@@ -19,12 +19,40 @@ template <class T, int N> struct Pool {
     }
     void erase(int i) { data[i] = data[--count]; }
 };
-enum Kind { Walker, Runner, Heavy, Bomber };
+enum Kind {
+    Walker,
+    Runner,
+    Heavy,
+    Bomber,
+    Small,
+    Frail,
+    Splitter,
+    Shield,
+    Leaper,
+    Medic,
+    Volatile,
+    Golden
+};
+constexpr float roadSpeed = 52, roadPeriod = 96;
+enum Prop { Barrel, Car, Transformer, Barricade, Ammo };
+struct RoadObject {
+    Prop type = Barrel;
+    float x = 0, y = 0, flash = 0;
+    int hits = 0;
+    bool shootable() const { return hits && type != Barricade; }
+    float width() const { return type == Barricade ? 38 : type == Car ? 21 : 13; }
+};
+constexpr float shieldHalfWidth = 18, shieldHalfHeight = 10, shieldOffset = 9;
 struct Zombie {
     float x = 0, y = 0, r, speed, flash;
     int hp, maxHp, type, id;
     float entryX = 0;
     float previousX = x, previousY = y;
+    float stun = 0, ability = 0, aim = 0, healed = 0;
+    int guard = -1;
+};
+struct Puddle {
+    float x, y, grace = .35f;
 };
 struct Bullet {
     float x, y, vx, vy;
@@ -57,13 +85,19 @@ struct Crate {
 constexpr float chainWindow = 2.2f, blastRadius = 72;
 struct Blast {
     float x, y, life;
+    float radius = blastRadius;
+    unsigned color = 0xffc457;
 };
 enum Formation { Cluster, SplitPack, Rush, Swarm };
 struct Arrival {
     float x, behind;
     Kind kind;
 };
+enum Event { Ordinary, Stampede, Blitz, Demolition, SideRush, Armored, Infestation, GoldRush };
+inline constexpr const char *eventNames[] = {
+    "", "STAMPEDE", "BLITZ", "DEMOLITION", "AMBUSH", "ARMORED DIVISION", "THE SWARM", "GOLD RUSH"};
 struct Waves {
+    Event event = Ordinary, upcoming = Ordinary, lastEvent = Ordinary;
     Formation shape = Cluster;
     Pool<Arrival, 63> pack{};
     int cursor = 0, packs = 0;
@@ -87,7 +121,7 @@ struct Record {
 };
 struct CoinCrate {
     static constexpr int required = 6;
-    float x = 0, y = 0, delay = 5.5f, flash = 0, rewardTime = 0;
+    float x = 0, y = 0, flash = 0, rewardTime = 0;
     int hits = 0, reward = 0;
 };
 inline constexpr const char *difficulties[] = {"EASY", "NORMAL", "HARD"};
@@ -122,8 +156,16 @@ struct Game {
     std::array<Record, 6> records{};
     Record &record() { return records[2 * difficulty + laneMode]; }
     const Record &record() const { return records[2 * difficulty + laneMode]; }
-    CoinCrate chest;
+    // Gold Rush can have several unopened chests on the same road.
+    std::array<CoinCrate, 4> chests{};
+    float chestDelay = 5.5f;
+    bool hasChest() const;
     void dropCoins();
+    void bank(int amount);
+    Pool<Puddle, 12> puddles;
+    float goldTime = 0, goldX = 0, goldY = 0;
+    void hurt(int loss);
+    void moveEnemies();
     int ownedWeapons = 1, weaponSkin = 0;
     bool weaponTab = false;
     int preview = 0;
@@ -161,6 +203,12 @@ struct Game {
     void supply();
     void kill(Zombie &z);
     Waves waves;
+    float roadOffset = 0;
+    RoadObject prop;
+    int objects = 0;
+    void placeObject();
+    void scrollRoad();
+    int scaledHealth(int base) const;
     Pool<Zombie, 512> enemies;
     Pool<Bullet, 768> bullets;
     Pool<Spark, 220> sparks;

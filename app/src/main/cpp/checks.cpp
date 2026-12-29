@@ -1,6 +1,7 @@
 #include "game.h"
 #include <cassert>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 using namespace mile;
 
@@ -62,6 +63,7 @@ static void hordeChecks() {
     g.start();
     assert(g.gun.tier() == 1 && !g.crate.hits && !g.rings.count);
     for (int i = 0; i < 1000; ++i) {
+        g.waves.elapsed = 0;
         g.waves.level = 1 + i % 20;
         g.waves.spawn = 0;
         g.enemies.count = 0;
@@ -80,7 +82,8 @@ static void hordeChecks() {
             g.advanceWave();
         assert(g.enemies.count == w.pack.count && w.spawn > 0);
         for (auto &z : g.enemies)
-            assert(z.y >= 47.99f && z.y <= 52 && z.speed == w.speed);
+            assert(z.y >= 47.99f && z.y <= 52 &&
+                   z.speed == (z.type == Golden ? w.speed * 1.5f : w.speed));
     }
 }
 static void multishotChecks() {
@@ -172,15 +175,15 @@ static void progressionChecks() {
         int balance = g.wallet;
         for (int i = 0; i < 360; i++)
             g.dropCoins();
-        assert(g.chest.hits == 6);
+        assert(g.chests[0].hits == 6);
         for (int i = 0; i < 6; i++) {
-            g.bullets.add({g.chest.x, g.chest.y + 5, 0, -470, 999, 7, {}});
+            g.bullets.add({g.chests[0].x, g.chests[0].y + 5, 0, -470, 999, 7, {}});
             g.collide();
             if (i < 5)
                 assert(g.wallet == balance);
         }
         int reward = 1 + 2 * d;
-        assert(!g.chest.hits && g.wallet == balance + reward && g.record().coins == reward);
+        assert(!g.chests[0].hits && g.wallet == balance + reward && g.record().coins == reward);
         assert(g.score == 0 && g.runCoins == reward);
         g.tap(330, 40);
         g.tap(180, g.center() + 65);
@@ -190,9 +193,11 @@ static void progressionChecks() {
         g.screen = Screen::Home;
         g.tap(180, g.center() + 169);
         assert(g.laneMode && !g.record().coins);
-        for (int i = 0; i < 750; ++i)
+        for (int i = 0; i < 1200; ++i) {
+            g.scrollRoad();
             g.dropCoins();
-        assert(!g.chest.hits && !g.runCoins && g.wallet == balance + reward);
+        }
+        assert(!g.chests[0].hits && !g.runCoins && g.wallet == balance + reward);
     }
     assert(g.wallet == 9);
     g.screen = Screen::Home;
@@ -244,7 +249,211 @@ static void priceChecks() {
         }
     }
 }
+static void groundChecks() {
+    for (Prop type : {Barrel, Car, Transformer, Barricade, Ammo}) {
+        Game g;
+        g.height = 800;
+        g.start();
+        g.prop = {type, 80, 90, 0, 1};
+        g.puddles.add({180, 90});
+        g.crate.y = g.chests[0].y = 90;
+        g.crate.hits = 3;
+        g.chests[0].hits = 6;
+        for (int tick = 1; tick <= 900; ++tick) {
+            g.scrollRoad();
+            g.moveEnemies();
+            if (tick <= 840) {
+                assert(g.prop.hits && g.puddles.count == 1);
+                assert(g.prop.y == g.puddles[0].y);
+                assert(g.crate.y == g.prop.y && g.chests[0].y == g.prop.y);
+                float expected = tick * roadSpeed * step;
+                assert(std::abs(g.prop.y - 90 - expected) < .02f);
+                assert(std::abs(g.roadOffset - std::fmod(expected, roadPeriod)) < .02f);
+            }
+            if (tick == 600)
+                assert(g.hp == 100);
+            if (tick == 690)
+                assert(g.hp < 100);
+        }
+        assert(!g.prop.hits && !g.puddles.count && !g.crate.hits && !g.chests[0].hits);
+    }
+}
+static void barricadeChecks() {
+    Game g;
+    g.start();
+    g.prop = {Barricade, 180, 200, 0, 1};
+    for (int i = 0; i < 12; ++i)
+        g.bullets.add({180, 208, 0, -300, 10, 7, {}});
+    g.collide();
+    assert(g.prop.hits && !g.prop.flash && g.bullets.count == 12);
+    for (auto &b : g.bullets)
+        assert(b.hits == 7);
+    g.bullets.count = 0;
+    g.spawnZombie(180, 184, Walker, 90);
+    g.bullets.add({180, 214, 0, -300, 10, 1, {}});
+    for (int i = 0; i < 6; ++i)
+        g.collide();
+    assert(g.enemies[0].hp == 7 && !g.bullets.count);
+    while (g.prop.hits) {
+        g.scrollRoad();
+        g.moveEnemies();
+        assert(g.hp == 100 && g.enemies.count == 1);
+        if (g.prop.hits) assert(g.enemies[0].y <= g.prop.y - 15.99f);
+    }
+}
+static void objectChecks() {
+    for (Prop type : {Barrel, Car, Transformer, Ammo}) {
+        Game g;
+        g.start();
+        g.prop = {type, 100, 200, 0, type == Car ? 5 : 1};
+        g.spawnZombie(150, 200, Bomber, 60);
+        g.spawnZombie(212, 200, Walker, 60);
+        while (g.prop.hits) {
+            g.bullets.add({100, 204, 0, -300, 10, 1, {}});
+            g.collide();
+            if (g.prop.hits)
+                assert(!g.streak);
+        }
+        assert(g.streak == ((type == Barrel || type == Car) ? 2 : 0));
+        assert((g.enemies[0].stun > 0) == (type == Transformer));
+        assert(g.bullets.count == (type == Ammo ? 24 : 0));
+    }
+}
+static void eventChecks() {
+    for (bool lane : {false, true})
+        for (int event = Stampede; event <= GoldRush; event++) {
+            Game g;
+            g.laneMode = lane;
+            g.start();
+            g.waves.level = 4;
+            g.waves.elapsed = 17;
+            g.advanceWave();
+            assert(g.waves.upcoming != Ordinary);
+            g.enemies.count = 0;
+            g.waves.upcoming = Event(event);
+            g.waves.elapsed = 20;
+            int boxes = 0;
+            for (int t = 0; t < 1200; t++) {
+                g.advanceWave();
+                g.flank();
+                g.scrollRoad();
+                g.dropCoins();
+                for (auto &c : g.chests)
+                    if (c.hits && c.y == 55)
+                        ++boxes;
+                if (event == GoldRush && t == 500)
+                    assert(g.chests[0].hits && g.chests[1].hits);
+                if (event == SideRush)
+                    assert(!g.waves.pack.count);
+                if (t % 120 == 119) {
+                    assert(g.enemies.count);
+                    for (auto &z : g.enemies) {
+                        if (event == Blitz)
+                            assert(z.type == Runner);
+                        if (event == Armored)
+                            assert(z.type == Heavy);
+                        if (event == Infestation)
+                            assert(z.type == Small);
+                        if (event == Stampede)
+                            assert(z.type == Frail);
+                    }
+                }
+            }
+            assert(boxes == (event == GoldRush ? 3 : 1));
+            g.waves.elapsed = 20;
+            g.advanceWave();
+            assert(!g.waves.event && g.waves.level == 6);
+        }
+}
+static void roleChecks() {
+    Game g;
+    g.start();
+    g.spawnZombie(160, 220, Shield, 60);
+    g.spawnZombie(173, 180, Walker, 60);
+    g.bullets.add({173, 184, 0, -300, 10, 7, {}});
+    g.collide();
+    assert(!g.bullets.count);
+    assert(g.enemies[0].hp == 44 && g.enemies[1].hp == 17);
+    g.spawnZombie(190, 200, Medic, 60);
+    g.collide();
+    assert(g.enemies[0].hp == 50);
+    // Clip the outside of the plate beyond the body. A killing hit cannot pierce.
+    g.bullets.add({177, 236, 0, -300, 50, 7, {}});
+    g.collide();
+    assert(!g.bullets.count && g.enemies[0].hp == 0 && g.enemies[1].hp == 17);
+    g.bullets.add({173, 184, 0, -300, 10, 7, {}});
+    g.collide();
+    assert(g.bullets.count == 1 && g.bullets[0].hits == 6 && g.enemies[1].hp == 7);
+    g.start();
+    for (Kind type : {Splitter, Golden, Volatile}) {
+        g.spawnZombie(120, 200, type, 60);
+        g.bullets.add({120, 204, 0, -300, 100, 1, {}});
+        g.collide();
+    }
+    g.moveEnemies();
+    assert(g.enemies.count == 2 && g.enemies[0].type == Small && g.enemies[1].type == Small);
+    assert(g.wallet == 1 && g.record().coins == 1 && g.puddles.count == 1);
+    g.puddles[0] = {180, g.line(), 0};
+    g.moveEnemies();
+    assert(g.hp == 90);
+    for (bool dodge : {true, false}) {
+        g.start();
+        assert(!g.puddles.count && !g.prop.hits && !g.waves.event);
+        g.spawnZombie(60, g.line() - 190, Leaper, 65);
+        g.moveEnemies();
+        assert(g.enemies[0].aim == 180);
+        if (dodge)
+            g.x = 300;
+        for (int i = 0; i < 65; i++)
+            g.moveEnemies();
+        assert(g.hp == (dodge ? 100 : 85));
+    }
+}
+static void enduranceChecks() {
+    for (int difficulty = 0; difficulty < 3; ++difficulty)
+        for (bool lane : {false, true}) {
+            Game g;
+            g.laneMode = lane;
+            g.difficulty = difficulty;
+            g.seed = 1729 + difficulty;
+            g.effects = !lane;
+            g.start();
+            Event last = Ordinary;
+            int peak = 0;
+            while (g.waves.level < 36) {
+                // Exercise late waves and checkpoint accounting independently of player skill.
+                g.immune = 1;
+                if (g.waves.elapsed < step) {
+                    assert(bool(g.waves.event) == (g.waves.level % 5 == 0));
+                    if (g.waves.event) {
+                        assert(last != g.waves.event);
+                        last = g.waves.event;
+                    }
+                }
+                if (g.hasChest()) {
+                    for (auto &c : g.chests)
+                        if (c.hits && c.y < g.line())
+                            g.target = c.x;
+                } else if (g.prop.hits)
+                    g.target = g.prop.x;
+                else
+                    g.target = lane ? 299 : 180;
+                g.update();
+                peak = std::max(peak, g.enemies.count);
+                assert(g.screen == Screen::Play && g.enemies.count < 512);
+                assert(g.runCoins == g.wallet && g.wallet == g.record().coins);
+            }
+            printf("Mode %d difficulty %d peak enemies %d coins %d\n", lane, difficulty, peak,
+                   g.wallet);
+        }
+}
 int main() {
+    enduranceChecks();
+    roleChecks();
+    eventChecks();
+    groundChecks();
+    barricadeChecks();
+    objectChecks();
     priceChecks();
     progressionChecks();
     Game settings;

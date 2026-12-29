@@ -22,7 +22,7 @@ Both modes use 20-second waves. Choose a difficulty on the main menu. Each mode 
 | Normal | Faster packs, earlier pursuit and more health per wave | 3 |
 | Hard | Fastest packs, longest pursuit and steepest health growth | 5 |
 
-A gold coin chest travels down the road once per wave. Land six projectiles before it passes to bank the reward. The six lights show how many hits remain. The counter beside the pause button tracks this run. Your wallet carries over between runs, modes and difficulties.
+A gold coin chest travels down the road once per wave, or three times during Gold Rush. Land six projectiles before it passes to bank the reward. The six lights show how many hits remain. The counter beside the pause button tracks this run. Your wallet carries over between runs, modes and difficulties.
 
 Open **Locker** and select **Suits** or **Weapons**. Tap an item to preview it with your other equipped piece. **Buy + Equip** spends coins once. Switching between owned items is free. Cosmetics change the appearance of the survivor, weapon and tracers without changing combat stats. Previous purchases, wallet balances and coin records carry over.
 
@@ -54,6 +54,24 @@ Drag anywhere to steer. A purple helmet marks a heavy, orange runners move quick
 Tap the top-right pause button to reach settings. Sound, effects and the frame cap are saved locally. Returning from the background pauses play. An unfinished run ends if the process exits.
 
 In Settings, tap the frame rate to cycle between 60 FPS (default), 120 FPS (High) and 30 FPS (Eco). High requests 120 Hz during play and smooths motion between fixed 60 Hz simulation ticks. The display, Android power settings and thermal limits can reduce the actual rate.
+
+## Road encounters
+
+Every fifth wave brings a special event. A banner gives three seconds of warning. The same event cannot occur twice in succession. Enemies already on the road keep moving.
+
+| Event | What to expect |
+| --- | --- |
+| Stampede | Dense packs of fragile walkers |
+| Blitz | Runners approaching at speed |
+| Demolition | Bomber clusters that can set off long chains |
+| Ambush | Groups emerging through the flashing side doors |
+| Armored Division | Slow packs of purple heavies |
+| The Swarm | Crowds of small zombies that deal 8 contact damage |
+| Gold Rush | Faster packs and three chances to open a chest |
+
+Coin chests, weapon crates, road objects and acid pools stay fixed to the pavement as it scrolls past you. Shoot **red barrels** to detonate nearby bombers. **Cars** take five hits and have a larger blast. A **blue transformer** stuns nearby enemies for two seconds. The **striped barricade** is indestructible. It holds back zombies while your shots pass over it. Stay behind it to vault over automatically as you reach it. A **green ammo box** fires 24 rounds in a circle.
+
+In ordinary waves, watch for pink **splitters** that release two small zombies when killed away from the player. **Shield bearers** have 54 base HP and carry a broad blue shield with a white chevron. They intercept shots for nearby zombies behind them. Even a killing hit stops a piercing round. A cyan line marks protected targets. **Medics** restore nearby health every 1.5 seconds. Dodge a **leaper** by moving after its red landing marker appears. **Volatiles** leave damaging acid pools that persist until they scroll offscreen. A crowned **golden zombie** awards one extra coin on any difficulty.
 
 ## Build and run
 
@@ -88,7 +106,8 @@ The Android layer collects touch input and schedules frames. One JNI call per fr
 | --- | --- |
 | [MainActivity.java](app/src/main/java/me/krisomoriso/zombies/MainActivity.java) · [Pacer.java](app/src/main/java/me/krisomoriso/zombies/Pacer.java) | Lifecycle, touch, preferences and display callbacks. The surface renders on demand at a target of 30, 60 or 120 FPS. Static menus redraw on input or surface changes. |
 | [native-lib.cpp](app/src/main/cpp/native-lib.cpp) | JNI bridge and fixed 60 Hz simulation. Catch-up is capped at 100 ms so a stall cannot trigger an unbounded update loop. |
-| [game.h](app/src/main/cpp/game.h) · [game.cpp](app/src/main/cpp/game.cpp) | Portable simulation, wave planning, weapons, upgrades and collisions. Fixed pools hold up to 512 enemies, 768 projectiles, 220 sparks and 40 damage numbers. |
+| [game.h](app/src/main/cpp/game.h) · [game.cpp](app/src/main/cpp/game.cpp) | Portable simulation, weapons, upgrades and collisions. Fixed pools hold up to 512 enemies, 768 projectiles, 220 sparks and 40 damage numbers. |
+| [encounters.cpp](app/src/main/cpp/encounters.cpp) | Wave planning, horde placement, road objects, movement and contact damage. Shields, healing, stuns and blasts share the projectile collision grid in game.cpp. |
 | [renderer.cpp](app/src/main/cpp/renderer.cpp) | Procedural sprites, lettering and effects share an instanced rectangle batch and one draw call. The playfield is 360 units wide and adapts vertically to the display. |
 | [Sounds.java](app/src/main/java/me/krisomoriso/zombies/Sounds.java) | Plays five short local PCM effects through Android SoundPool. |
 
