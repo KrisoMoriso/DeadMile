@@ -30,7 +30,12 @@ void measure(Clock::time_point start, Clock::time_point split, double dt) {
 #define JNI(name) Java_me_krisomoriso_zombies_MainActivity_##name
 // Java stores six (score, wave, run coins) triples followed by six profile fields.
 constexpr int profileSize = 24;
-extern "C" JNIEXPORT void JNICALL JNI(snapshot)(JNIEnv *env, jclass, jintArray data) {
+extern "C" JNIEXPORT void JNICALL JNI(snapshot)(JNIEnv *env, jclass, jintArray data,
+                                                jlongArray totals) {
+    const auto &s = game.total;
+    jlong counters[] = {s.ticks, s.kills,  s.shots, s.hits,      s.damage,
+                        s.coins, s.streak, s.chain, s.cleanWave, s.bossMask};
+    env->SetLongArrayRegion(totals, 0, std::size(counters), counters);
     jint values[profileSize];
     int i = 0;
     for (const auto &r : game.records) {
@@ -46,7 +51,11 @@ extern "C" JNIEXPORT void JNICALL JNI(snapshot)(JNIEnv *env, jclass, jintArray d
     values[23] = game.weaponSkin;
     env->SetIntArrayRegion(data, 0, profileSize, values);
 }
-extern "C" JNIEXPORT void JNICALL JNI(create)(JNIEnv *env, jclass, jintArray data, jint options) {
+extern "C" JNIEXPORT void JNICALL JNI(create)(JNIEnv *env, jclass, jintArray data,
+                                              jlongArray totals, jint options) {
+    jlong c[10];
+    env->GetLongArrayRegion(totals, 0, std::size(c), c);
+    game.total = {c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9]};
     initGraphics();
     if (!game.serial)
         game.seed = uint32_t(std::chrono::steady_clock::now().time_since_epoch().count()) | 1u;
@@ -61,6 +70,7 @@ extern "C" JNIEXPORT void JNICALL JNI(create)(JNIEnv *env, jclass, jintArray dat
     game.ownedWeapons = values[22] | 1;
     game.weaponSkin = std::clamp(values[23], 0, int(weapons.size()) - 1);
     game.sound = options & 1;
+    game.unlockAwards();
     game.effects = options & 2;
     game.fps = options & 64 ? 120 : options & 4 ? 30 : 60;
     last = 0;
@@ -69,6 +79,7 @@ extern "C" JNIEXPORT jint JNICALL JNI(frame)(JNIEnv *, jclass, jlong now, jint w
                                              jint input, jfloat x, jfloat y, jfloat drag) {
     auto &g = game;
     const int wallet = g.wallet, wave = g.waves.level;
+    const int awardsBefore = g.newAwards;
     g.height = 360.f * h / w;
     g.cues = 0;
     if (input == 1)
@@ -76,6 +87,8 @@ extern "C" JNIEXPORT jint JNICALL JNI(frame)(JNIEnv *, jclass, jlong now, jint w
     if (input == 2) {
         if (g.screen == Screen::Settings)
             g.screen = g.previous;
+        else if (g.screen == Screen::Awards)
+            g.screen = Screen::Lifetime;
         else if (g.screen == Screen::Play || g.screen == Screen::Evolve)
             g.screen = Screen::Pause;
         else
@@ -115,8 +128,8 @@ extern "C" JNIEXPORT jint JNICALL JNI(frame)(JNIEnv *, jclass, jlong now, jint w
     if (last && dt > 0)
         measure(start, split, dt);
 #endif
-    // Request a persistence checkpoint only on wave changes, purchases and pickups.
-    bool checkpoint = wallet != g.wallet || wave != g.waves.level;
+    // Save on wave changes, purchases, pickups and newly earned cosmetics.
+    bool checkpoint = wallet != g.wallet || wave != g.waves.level || (g.newAwards & ~awardsBefore);
     return (g.cues << 8) | (checkpoint ? 128 : 0) | (g.screen == Screen::Home ? 16 : 0) |
            (g.screen == Screen::Play ? 8 : 0) | g.frameFlags() | (g.effects ? 2 : 0) | int(g.sound);
 }

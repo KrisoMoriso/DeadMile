@@ -30,7 +30,7 @@ These instructions apply throughout this Android project. Keep the public README
 
 ## Design direction and backlog
 
-Sections 1, 5 and 9 document approved v1.3 gameplay, section 2 covers v1.4 and section 3 covers v1.5. Preserve those rules and their regression checks in `checks.cpp` unless the owner requests changes. The other sections are proposals. Follow the owner's next request to choose what to implement. Normal difficulty feels good to the owner. Preserve that baseline and focus on giving players different decisions and memorable moments across runs. Keep horizontal aiming manual, rewards permanent and play fully offline. Avoid daily chores, expiring rewards, ads, accounts and artificial waiting.
+Sections 1, 5 and 9 document approved v1.3 gameplay, section 2 covers v1.4, section 3 covers v1.5 and sections 4, 7 and 8 cover v1.6. Preserve those rules and their regression checks in `checks.cpp` unless the owner requests changes. The other sections are proposals. Follow the owner's next request to choose what to implement. Normal difficulty feels good to the owner. Preserve that baseline and focus on giving players different decisions and memorable moments across runs. Keep horizontal aiming manual, rewards permanent and play fully offline. Avoid daily chores, expiring rewards, ads, accounts and artificial waiting.
 
 ### Suggested sequence
 
@@ -40,7 +40,7 @@ Sections 1, 5 and 9 document approved v1.3 gameplay, section 2 covers v1.4 and s
 | 1.3 | Implemented and approved. Special waves, road objects and new zombies (1, 5, 9). |
 | 1.4 | Approved. Weapon evolutions and build variety (2). |
 | 1.5 | Approved. Boss encounters (3). |
-| 1.6 | Changing environments, achievements and statistics (4, 7, 8). |
+| 1.6 | Approved. Changing environments, achievements and statistics (4, 7, 8). |
 | 1.7 | Overdrive and starting weapons (6, 10). |
 
 Check current code and tags before relying on this snapshot. No release or publication is scheduled automatically. GUIDE.md is a v1.4 reading guide and does not need routine updates.
@@ -71,7 +71,7 @@ Rotate the three bosses below every tenth wave in both modes. Pause gates and La
 
 ### 4. Changing environments
 
-Show distance traveled through procedural scenery and palette changes. Suggested progression is abandoned city (waves 1–5), industrial district (6–10), destroyed highway (11–15), military checkpoint (16–20), underground tunnel (21–25) and nuclear wasteland (26–30). Keep road boundaries, projectiles, doors and enemy silhouettes legible. Plan how the sequence continues in endless play.
+Show distance traveled through procedural scenery and palette changes. The route is abandoned city (waves 1–5), industrial district (6–10), broken highway (11–15), military checkpoint (16–20), underground tunnel (21–25) and nuclear wasteland (26–30). Keep road boundaries, projectiles, doors and enemy silhouettes legible. Repeat this sequence every 30 waves indefinitely without resetting gameplay progression.
 
 ### 5. Road objects and ground movement
 
@@ -85,7 +85,7 @@ Consecutive kills fill a meter. A full meter automatically triggers about five s
 
 ### 7. Achievements and exclusive cosmetics
 
-Track achievements locally and grant permanent, cosmetic-only unlocks. These are initial ideas for goals and rewards.
+Track achievements locally and grant permanent, cosmetic-only unlocks. Equip rewards from Stats → Achievements. Credit existing score and Hard wave records.
 
 | Goal | Reward |
 | --- | --- |
@@ -101,7 +101,7 @@ Keep Royal Navy visually distinct from the existing Navy suit. Preserve saved ow
 
 ### 8. Post-game and lifetime statistics
 
-Show new records, wave reached, survival time, kills, shots fired, accuracy, longest streak, damage dealt, coins earned and final weapon build on the results screen. Keep Retry easy to reach. Add lifetime statistics accessible from the main menu. Define how multishot, penetration and chain kills count before implementing accuracy and damage totals.
+Show new records, wave reached, survival time, kills, shots fired, accuracy, longest streak, damage dealt, coins earned and final weapon build on the results screen. Keep Retry easy to reach. Add lifetime statistics accessible from the main menu. Count each primary pellet once and credit at most one hit per pellet. Include chain kills and secondary damage, exclude overkill and keep independent bomber chains separate. Preserve the existing profile fields and separate 64-bit lifetime counters.
 
 ### 9. New zombie types
 

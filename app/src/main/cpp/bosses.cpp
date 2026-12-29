@@ -117,6 +117,9 @@ void Game::resolveBoss(int destroyed) {
     if (hp <= 0)
         return;
     bank(3 * chestRewards[difficulty]);
+    total.bossMask |= 1 << int(b.kind);
+    if (!wounded)
+        total.cleanWave = std::max<int64_t>(total.cleanWave, waves.level + 1);
     ++armor;
     victory = 2.5f;
     waves.elapsed = 0;

@@ -85,23 +85,75 @@ void label(float x, float y, float s, Color c, const char *fmt, T... args) {
     std::snprintf(buf, sizeof buf, fmt, args...);
     text(x, y, buf, s, c);
 }
-void road(float h, float scroll) {
+struct District {
+    const char *name;
+    Color asphalt, edge, stripe, light;
+};
+constexpr District districts[] = {{"ABANDONED CITY", 0x323d50, 0x394659, 0x566173, 0xff854e},
+                                  {"INDUSTRIAL DISTRICT", 0x463539, 0x664334, 0x775044, 0xffad43},
+                                  {"BROKEN HIGHWAY", 0x384553, 0x1e2d3e, 0x647384, 0xe4ddbb},
+                                  {"MILITARY CHECKPOINT", 0x34433d, 0x51583d, 0x64715a, 0xe5cc73},
+                                  {"UNDERGROUND TUNNEL", 0x23233b, 0x413b63, 0x484767, 0x79dafa},
+                                  {"NUCLEAR WASTELAND", 0x454032, 0x685639, 0x756242, 0xc3eb59}};
+void road(float h, float scroll, int zone = 0) {
+    auto &d = districts[zone];
     rect(-6, 0, 372, h, 0x182637);
-    rect(19, 0, 322, h, 0x394659);
-    rect(30, 0, 300, h, 0x323d50);
+    rect(19, 0, 322, h, d.edge);
+    rect(30, 0, 300, h, d.asphalt);
     for (float y = scroll - roadPeriod; y < h; y += roadPeriod) {
         for (int x : {94, 179, 264})
-            rect(x, y, 3, 33, 0x566173);
+            rect(x, y, 3, 33, d.stripe);
         for (int x : {9, 346}) {
-            rect(x - 2, y, 9, 76, 0x485166);
-            rect(x, y, 5, 42, 0xff854e);
-            rect(x, y + 47, 5, 8, gold);
+            rect(x - 2, y, 9, 76, d.edge);
+            rect(x, y, 5, 42, d.light);
+            rect(x, y + 47, 5, 8, d.light);
         }
         for (int x : {23, 334})
             rect(x, y, 3, 84, 0xebc174);
-        rect(41, y + 43, 17, 2, 0x283449);
-        rect(58, y + 45, 7, 2, 0x283449);
-        rect(293, y + 79, 18, 3, 0x3c495e);
+        for (int side : {-1, 1}) {
+            float x = 180 + side * 144;
+            switch (zone) {
+            case 0:
+                box(x - side * 16, y + 43, 17, 2, 0x283449);
+                box(x - side * 28, y + 45, 7, 2, 0x283449);
+                break;
+            case 1:
+                box(x, y + 48, 12, 96, 0x743f32);
+                box(x - 2, y + 48, 3, 96, 0xab6942);
+                for (int j : {16, 66})
+                    box(x, y + j, 18, 6, 0xc58557);
+                for (int j = 0; j < 4; j++)
+                    box(x - side * 18, y + 28 + 6 * j, 16, 3, 0x30292d);
+                break;
+            case 2:
+                box(x + side * 5, y + 42, 5, 80, muted);
+                for (int j = 0; j < 6; j++)
+                    box(x - side * (4 + j * 6), y + 18 + j * 4 + (j % 2) * 4, 8, 5, 0x232e3c);
+                box(x - side * 12, y + 62, 15, 9, d.stripe);
+                break;
+            case 3:
+                for (int j = 0; j < 6; j++)
+                    box(x, y + 8 + 14 * j, 13, 12, j % 2 ? ink : d.light);
+                for (int j = 0; j < 5; j++)
+                    box(x - side * 17, y + 14 + j * 6, 18, 5, 0x626847);
+                box(x - side * 17, y + 30, 3, 25, 0x464d37);
+                break;
+            case 4:
+                box(x + side * 11, y + 44, 46, 16, 0x323154);
+                box(x, y + 44, 38, 5, d.light);
+                box(x, y + 44, 28, 2, white);
+                box(x - side * 34, y + 44, 20, 2, d.stripe);
+                break;
+            case 5:
+                box(x, y + 45, 15, 53, d.edge);
+                for (int j = 0; j < 4; j++)
+                    box(x - side * (7 + j * 6), y + 24 + (j % 3) * 9, 9, 7, d.stripe);
+                box(x - side * 14, y + 64, 15, 14, ink);
+                box(x - side * 14, y + 64, 11, 10, d.light);
+                box(x - side * 14, y + 64, 4, 4, ink);
+                break;
+            }
+        }
     }
 }
 void zombie(float x, float y, int type, float s, bool hit, float stride) {
@@ -263,6 +315,12 @@ void hero(float x, float y, float pulse, int tier, int color, int skin) {
     box(x - 3, y - 8, 11, 3, suit.accent);
     if (color >= 4)
         box(x, y - 13, 16, 2, suit.accent);
+    if (color == 10) {
+        box(x, y - 16, 16, 3, gold);
+        for (int k : {-1, 0, 1})
+            box(x + k * 7, y - 18, 3, 5, gold);
+        box(x, y + 5, 18, 3, gold);
+    }
     box(x, y + 1, 4, 4, 0xff8741);
 }
 void gate(float x, float y, int id, Color c, bool hot) {
@@ -339,7 +397,7 @@ void emblem(float x, float y, const Card &card, float s) {
 }
 void evolutionMenu(const Game &g) {
     const float m = g.center();
-    road(g.height, g.roadOffset);
+    road(g.height, g.roadOffset, g.district());
     rect(0, 0, 360, g.height, ink, 205);
     label(180, m - 191, 1.8f, gold, "MK %d   /   WAVE %d", g.gun.tier(), g.waves.level);
     text(180, m - 154, "EVOLVE WEAPON", 3.42f, white, .28f);
@@ -362,8 +420,136 @@ void evolutionMenu(const Game &g) {
     } else
         label(180, m + 191, 1.48f, muted, "NEXT CHOICE AT %d UPGRADES", Weapon::milestones[3]);
 }
+void statsGrid(const Stats &s, float top) {
+    for (int i = 0; i < 8; i++) {
+        float x = 102 + 156 * (i % 2), y = top + 48 * (i / 2);
+        box(x, y, 150, 44, panel);
+        constexpr const char *titles[] = {"TIME",   "KILLS",       "SHOTS", "ACCURACY",
+                                          "DAMAGE", "BEST STREAK", "COINS", "BOMBER CHAIN"};
+        text(x, y - 10, titles[i], 1.28f, muted);
+        auto value = [&](int64_t n) {
+            label(x, y + 8,
+                  n >= 1000000000000LL ? 1.26f
+                  : n >= 1000000000    ? 1.7f
+                                       : 2.1f,
+                  white, "%lld", (long long)n);
+        };
+        auto sec = s.ticks / 60;
+        switch (i) {
+        case 0:
+            label(x, y + 8, 1.96f, white, "%lld:%02d:%02d", (long long)(sec / 3600),
+                  int(sec / 60 % 60), int(sec % 60));
+            break;
+        case 1:
+            value(s.kills);
+            break;
+        case 2:
+            value(s.shots);
+            break;
+        case 3:
+            label(x, y + 8, 2.1f, white, "%.1f%%", s.accuracy());
+            break;
+        case 4:
+            value(s.damage);
+            break;
+        case 5:
+            value(s.streak);
+            break;
+        case 6:
+            value(s.coins);
+            break;
+        case 7:
+            value(s.chain);
+            break;
+        }
+    }
+}
+void awardsMenu(const Game &g, float m) {
+    text(180, m - 244, "ACHIEVEMENTS", 3.1f, gold);
+    text(180, m - 211, "TAP AN EARNED REWARD TO EQUIP", 1.43f, white);
+    for (int i = 0; i < int(std::size(awards)); ++i) {
+        auto &a = awards[i];
+        auto &f = a.item();
+        float y = m + awardY(i);
+        bool done = g.earned(a), equipped = (a.weapon ? g.weaponSkin : g.color) == a.index;
+        box(180, y, 310, 49, equipped ? 0x284738 : panel);
+        if (a.weapon) {
+            for (int k : {-1, 1}) {
+                box(51 + 5 * k, y, 8, 28, f.base);
+                box(51 + 5 * k, y - 10, 7, 5, f.accent);
+                box(51 + 5 * k, y + 6, 7, 3, f.accent);
+            }
+        } else
+            hero(51, y + 5, 0, 1, a.index, g.weaponSkin);
+        text(126, y - 8, f.name, 1.62f, f.accent);
+        text(126, y + 9, a.weapon ? "WEAPON" : "SUIT", 1.12f, muted);
+        text(256, y - 9, a.goal, 1.32f, white);
+        if (done)
+            text(256, y + 9, equipped ? "EQUIPPED" : "EQUIP", 1.39f, lime);
+        else
+            label(256, y + 9, 1.26f, gold, "%d / %d", int(g.progress(i)), a.target);
+        rect(25, y + 22, 310 * std::min(1.f, float(g.progress(i)) / a.target), 2, f.accent);
+    }
+    button(m + 235, "BACK");
+}
+void results(const Game &g, float m) {
+    label(180, m - 244, 1.55f, red, "OVERRUN  /  %s  /  %s", g.laneMode ? "LANE" : "CLASSIC",
+          difficulties[g.difficulty]);
+    label(180, m - 211, 3.55f, white, "%06d", g.score);
+    bool score = g.score > g.prior.score, wave = g.waves.level > g.prior.wave,
+         coins = g.runCoins > g.prior.coins;
+    label(180, m - 184, 1.5f, gold, "WAVE %d   /   BEST %d", g.waves.level, g.record().score);
+    if (score || wave || coins)
+        label(180, m - 164, 1.3f, lime, "NEW BEST  %s%s%s", score ? " SCORE" : "",
+              wave ? " WAVE" : "", coins ? " COINS" : "");
+    statsGrid(g.run, m - 128);
+    label(180, m + 58, 1.42f, sky, "MK%d  %d DMG  %.1f/S  %d SHOTS", g.gun.tier(), g.gun.damage,
+          g.gun.rate, g.gun.pellets);
+    label(180, m + 78, 1.32f, muted, "SPEED %.0f   PIERCE %d", g.gun.speed, g.gun.pierce);
+    for (int i = 0; i < g.mods.taken; i++) {
+        auto &c = cards[g.mods.deck[i]];
+        text(g.mods.taken == 1 ? 180 : 106 + 148 * i, m + 100, c.name, 1.63f, c.color);
+    }
+    if (g.newAwards) {
+        int first = 0;
+        while (!(g.newAwards & (1 << first)))
+            ++first;
+        label(180, m + 125, 1.44f, lime, "UNLOCKED  %s%s", awards[first].item().name,
+              (g.newAwards & (g.newAwards - 1)) ? " AND MORE" : "");
+    }
+    button(m + 163, "RETRY", true);
+    for (int i = 0; i < 2; ++i) {
+        box(115 + i * 130, m + 222, 122, 46, panel);
+        text(115 + i * 130, m + 222, i ? "MAIN MENU" : "SETTINGS", 1.65f, white);
+    }
+}
 void menu(Game &g) {
     float m = g.center();
+    if (g.screen == Screen::Lost) {
+        results(g, m);
+        return;
+    }
+    if (g.screen == Screen::Awards) {
+        awardsMenu(g, m);
+        return;
+    }
+    if (g.screen == Screen::Lifetime) {
+        text(180, m - 225, "LIFETIME", 4, sky);
+        text(180, m - 187, "ALL MODES AND DIFFICULTIES", 1.42f, muted);
+        statsGrid(g.total, m - 135);
+        label(180, m + 71, 1.65f, gold, "BEST WAVE %d   /   SCORE %d",
+              std::max_element(g.records.begin(), g.records.end(),
+                               [](auto &a, auto &b) { return a.wave < b.wave; })
+                  ->wave,
+              int(g.progress(5)));
+        int n = 0;
+        for (auto &a : awards)
+            n += g.earned(a);
+        label(180, m + 120, 1.7f, lime, "%d / 7 REWARDS UNLOCKED", n);
+        button(m + 178, "ACHIEVEMENTS", true);
+        button(m + 235, "BACK");
+        return;
+    }
     if (g.screen == Screen::Evolve) {
         evolutionMenu(g);
         return;
@@ -476,24 +662,24 @@ void menu(Game &g) {
         }
         button(m + 112, "CLASSIC GATES", true);
         button(m + 169, "UPGRADE LANE");
-        box(115, m + 226, 122, 46, panel);
-        box(245, m + 226, 122, 46, panel);
-        text(115, m + 217, "LOCKER", 1.55f, suits[g.color].accent);
-        coin(87, m + 235);
-        label(130, m + 235, 1.45f, gold, "%d", g.wallet);
-        text(245, m + 226, "SETTINGS", 1.85f, white);
+        for (int i = 0; i < 3; i++)
+            box(96 + i * 84, m + 226, 80, 46, panel);
+        text(96, m + 217, "LOCKER", 1.46f, suits[g.color].accent);
+        coin(72, m + 235);
+        label(105, m + 235, 1.25f, gold, "%d", g.wallet);
+        text(180, m + 226, "STATS", 1.7f, sky);
+        text(264, m + 226, "SETTINGS", 1.4f, white);
         return;
     } else {
         text(180, m - 178, g.laneMode ? "UPGRADE LANE" : "CLASSIC GATES", 1.7f,
              g.laneMode ? sky : gold);
-        bool lost = g.screen == Screen::Lost;
-        text(180, m - 135, lost ? "OVERRUN" : "PAUSED", 5, lost ? red : sky);
+        text(180, m - 135, "PAUSED", 5, sky);
         label(180, m - 68, 3, white, "%06d", g.score);
         label(180, m - 32, 1.8f, white, "WAVE %d", g.waves.level);
         records(g, m + 5);
         label(180, m + 27, 1.45f, gold, "%s  COINS %d  BEST %d", difficulties[g.difficulty],
               g.runCoins, g.record().coins);
-        button(m + 65, lost ? "RETRY" : "RESUME", true);
+        button(m + 65, "RESUME", true);
         button(m + 183, "MAIN MENU");
         for (int i = 0; i < g.mods.taken; ++i) {
             auto &c = cards[g.mods.deck[i]];
@@ -813,7 +999,7 @@ void battle(Game &g, float fraction) {
     scaleY = (g.height - hudBottom) / (g.height - roadTop);
     shiftY = hudBottom - roadTop * scaleY;
     offset = g.effects ? g.shake * 16 * std::sin(g.time * 124) : 0;
-    road(g.height, g.roadOffset - roadSpeed * dt);
+    road(g.height, g.roadOffset - roadSpeed * dt, g.district());
     buildings(g);
     if (g.laneMode && !g.boss.active())
         drawLane(g);
@@ -1001,6 +1187,12 @@ void battle(Game &g, float fraction) {
     }
     if (g.waves.elapsed < 1.3f && !g.boss.active())
         label(180, g.center() - 75, 3.3f, gold, "WAVE %d", g.waves.level);
+    if (g.waves.level % 5 == 1 && g.waves.elapsed < 2.2f) {
+        auto &d = districts[g.district()];
+        float y = g.victory > 0 ? 138 : 111;
+        box(180, y, 250, 22, ink, 215);
+        text(180, y, d.name, 1.83f, d.light);
+    }
 }
 } // namespace
 void initGraphics() {

@@ -101,6 +101,30 @@ Every tenth wave lasts until you defeat the boss or fall. Watch for the three-se
 
 The rotation repeats from wave 40. Boss health depends on difficulty and your permanent weapon damage, fire rate and shot count at entry. Temporary boosts and evolutions add firepower without increasing boss health. Each victory banks **3, 9 or 15 coins** on Easy, Normal or Hard and adds **one armor charge** for this run. Each charge blocks one hit. The cyan outline shows when you have armor.
 
+### Districts
+
+The scenery changes every five waves. The route runs through the abandoned city, industrial district, broken highway, military checkpoint, underground tunnel and nuclear wasteland. It loops at wave 31 without resetting difficulty. Roadside scenery uses the pavement's scroll speed. The playable width stays the same throughout.
+
+## Stats and achievements
+
+Open **Stats** on the main menu for lifetime totals across all difficulties and both modes. The results screen shows the last run, new personal bests for that mode and difficulty, and the final permanent weapon build. **Stats → Achievements** shows progress. Tap an earned reward there to equip it for free. The Locker still holds the coin purchases.
+
+| Goal | Cosmetic |
+| --- | --- |
+| Kill 10,000 zombies across runs | Crimson suit |
+| Reach wave 20 on Hard | Obsidian weapon |
+| Reach wave 10 without losing health, even if you heal later | Whiteout suit |
+| Reach a 250-kill streak | Inferno weapon |
+| Detonate 15 bombers in one chain | Reactor weapon |
+| Score 2,000,000 in one run | Royal Navy suit |
+| Defeat all three boss types across runs | Apocalypse suit |
+
+Existing score and Hard wave records count toward their rewards. Counters that older versions did not save start with v1.6. Progress stays local to the installed app.
+
+- Time counts active simulation ticks. Pauses and evolution choices add no time.
+- Accuracy measures the fraction of primary projectiles that hit an enemy or boss target. Each pellet counts separately. Piercing several enemies still earns one hit. Shooting a crate or Lane target spends a shot. Extra beams, blasts and arcs add no shots or accuracy hits.
+- Damage includes secondary effects and boss targets, limited to health removed. Zombie kills include chain reactions and exclude boss sections. The streak follows the in-game combo. A bomber chain counts one initial detonation and the bombers it triggers.
+
 ## Build and run
 
 Open the project root in Android Studio, sync Gradle and run **app** on an Android device with OpenGL ES 3.0. For a command-line build, configure the Android SDK with `ANDROID_HOME` or `sdk.dir` in a local `local.properties`.
@@ -128,7 +152,7 @@ Copyright © 2026 KrisoMoriso. Dead Mile is distributed under the [GNU General P
 
 ## Architecture
 
-The Android layer collects touch input and schedules frames. One JNI call per frame passes input into C++ and returns packed state and sound cues. Java requests a snapshot of records, wallet and cosmetics at checkpoints and menu transitions. Simulation and rendering share one GL thread, so the renderer can read the updated game state directly.
+The Android layer collects touch input and schedules frames. One JNI call per frame passes input into C++ and returns packed state and sound cues. Java requests a snapshot of records, wallet, cosmetics and 64-bit lifetime counters at checkpoints and menu transitions. Simulation and rendering share one GL thread, so the renderer can read the updated game state directly.
 
 | Source | Responsibility |
 | --- | --- |

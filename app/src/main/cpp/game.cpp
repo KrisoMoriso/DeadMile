@@ -1,5 +1,6 @@
 #include "game.h"
 #include <cmath>
+#include <bit>
 
 namespace mile {
 static uint32_t next(uint32_t &s) {
@@ -12,7 +13,42 @@ int Game::random(int n) {
     return next(seed) % n;
 }
 
+int64_t Game::progress(int i) const {
+    switch (i) {
+    case 0:
+        return total.kills;
+    case 1:
+        return std::max(records[4].wave, records[5].wave);
+    case 2:
+        return total.cleanWave;
+    case 3:
+        return total.streak;
+    case 4:
+        return total.chain;
+    case 5: {
+        int best = 0;
+        for (auto &r : records)
+            best = std::max(best, r.score);
+        return best;
+    }
+    default:
+        return std::popcount(uint64_t(total.bossMask));
+    }
+}
+void Game::unlockAwards() {
+    for (int i = 0; i < int(std::size(awards)); ++i) {
+        const auto &a = awards[i];
+        if (!earned(a) && progress(i) >= a.target) {
+            (a.weapon ? ownedWeapons : owned) |= 1 << a.index;
+            newAwards |= 1 << i;
+        }
+    }
+}
 void Game::start() {
+    prior = record();
+    run = {};
+    wounded = false;
+    newAwards = 0;
     x = target = 180;
     time = cool = immune = shake = bonus = 0;
     hp = 100;
@@ -61,6 +97,21 @@ void Game::tap(float px, float py) {
     }
 #endif
     switch (screen) {
+    case Screen::Lifetime:
+        if (button(178))
+            screen = Screen::Awards;
+        if (button(235))
+            screen = Screen::Home;
+        break;
+    case Screen::Awards:
+        for (int i = 0; i < int(std::size(awards)); ++i) {
+            const auto &a = awards[i];
+            if (std::abs(y - awardY(i)) < 25 && std::abs(px - 180) < 155 && earned(a))
+                (a.weapon ? weaponSkin : color) = a.index;
+        }
+        if (button(235))
+            screen = Screen::Lifetime;
+        break;
     case Screen::Evolve:
         for (int i = 0; i < 2; ++i)
             if (std::abs(px - 180) < 152 && std::abs(y - cardY(i)) < 60) {
@@ -80,22 +131,29 @@ void Game::tap(float px, float py) {
         } else if (button(112) || button(169)) {
             laneMode = button(169);
             start();
-        } else if (button(226) && px < 180) {
+        } else if (button(226) && px < 138) {
             screen = Screen::Shop;
             weaponTab = false;
-            preview = color;
+            preview = color < 8 ? color : 0;
+        } else if (button(226) && px < 222) {
+            screen = Screen::Lifetime;
         } else if (button(226)) {
             previous = screen;
             screen = Screen::Settings;
         }
         break;
     case Screen::Lost:
+        if (button(163))
+            start();
+        else if (button(222) && px < 180) {
+            previous = screen;
+            screen = Screen::Settings;
+        } else if (button(222))
+            screen = Screen::Home;
+        break;
     case Screen::Pause:
         if (button(65)) {
-            if (screen == Screen::Pause)
-                screen = gun.tier() > mods.taken + 2 ? Screen::Evolve : Screen::Play;
-            else
-                start();
+            screen = gun.tier() > mods.taken + 2 ? Screen::Evolve : Screen::Play;
         } else if (button(124)) {
             previous = screen;
             screen = Screen::Settings;
@@ -105,7 +163,7 @@ void Game::tap(float px, float py) {
     case Screen::Shop:
         if (std::abs(y + 113) < 21 && std::abs(px - 180) < 151) {
             weaponTab = px >= 180;
-            preview = equipped();
+            preview = equipped() < 8 ? equipped() : 0;
         }
         for (int i = 0; i < int(catalog().size()); ++i)
             if (std::abs(px - shopX(i)) < 74 && std::abs(y - shopY(i)) < 26)
@@ -279,12 +337,18 @@ void Game::dropCoins() {
 }
 
 void Game::bank(int amount) {
+    total.coins += amount;
+    run.coins += amount;
     wallet += amount;
     runCoins += amount;
     record().coins = std::max(record().coins, runCoins);
     cues |= Upgrade;
 }
 void Game::kill(Zombie &z) {
+    if (z.type < BossLeft) {
+        ++total.kills;
+        ++run.kills;
+    }
     if (z.type == Volatile)
         puddles.add({z.x, z.y});
     if (z.type == Golden) {
@@ -294,6 +358,8 @@ void Game::kill(Zombie &z) {
         goldTime = 1;
     }
     ++streak;
+    run.streak = std::max<int64_t>(run.streak, streak);
+    total.streak = std::max(total.streak, run.streak);
     streakTime = chainWindow;
     int points = z.type == Heavy ? 50 : z.type == Runner ? 15 : z.type == Bomber ? 25 : 10;
     score += points * multiplier();
@@ -320,6 +386,10 @@ void Game::fire() {
     ++mods.volleys;
     mods.beam = mods.has(Railgun) && mods.volleys % 18 == 0;
     for (int i = 0; i < shotCount(); i++) {
+        if (bullets.count == int(bullets.data.size()))
+            break;
+        ++run.shots;
+        ++total.shots;
         float lane = i - (shotCount() - 1) * .5f;
         float slope = lane * Weapon::spreadStep;
         float vy = gun.speed / std::sqrt(1 + slope * slope);
@@ -390,15 +460,27 @@ void Game::collide() {
     }
     bool broken = false;
     // Each living -> dead transition can enqueue at most one blast.
-    int queue[512], tail = 0;
+    // Keep independent detonations in the same tick separate.
+    struct Detonation {
+        uint16_t index, root, count;
+    };
+    Detonation queue[512];
+    int tail = 0, root = -1;
     auto damageTarget = [&](int index, int amount) {
         auto &z = enemies[index];
+        int actual = std::min(amount, z.hp);
+        run.damage += actual;
+        total.damage += actual;
         z.hp -= amount;
         z.flash = .085f;
         if (z.hp <= 0) {
             kill(z);
-            if (z.type == Bomber)
-                queue[tail++] = index;
+            if (z.type == Bomber) {
+                int chain = root < 0 ? tail : root;
+                queue[tail++] = {uint16_t(index), uint16_t(chain), 0};
+                run.chain = std::max<int64_t>(run.chain, ++queue[chain].count);
+                total.chain = std::max(total.chain, run.chain);
+            }
         } else
             burst(z.x, z.y, 3, 0xffcb58);
     };
@@ -524,6 +606,11 @@ void Game::collide() {
                     if (std::find(b.ids.begin(), b.ids.end(), target.id) != b.ids.end())
                         continue;
                     b.ids[--b.hits] = target.id;
+                    if (b.kind == Round::Primary && !b.credited) {
+                        b.credited = true;
+                        ++run.hits;
+                        ++total.hits;
+                    }
                     if (effects)
                         numbers.add({target.x, target.y - 13, .45f, b.damage, b.critical});
                     damageTarget(victim, b.damage);
@@ -606,7 +693,8 @@ void Game::collide() {
     }
     // Reuse the collision grid. Resolve cascades before compacting the pool.
     for (int q = 0; q < tail; q++) {
-        auto &source = enemies[queue[q]];
+        root = queue[q].root;
+        auto &source = enemies[queue[q].index];
         nearby(source.x, source.y, blastRadius, [&](int j) { damageTarget(j, source.maxHp * 2); });
     }
 }
@@ -614,6 +702,9 @@ void Game::update() {
     if (screen != Screen::Play)
         return;
     time += step;
+    ++run.ticks;
+    ++total.ticks;
+    int oldWave = waves.level, oldScore = score;
     victory -= step;
     for (int i = traces.count - 1; i >= 0; --i)
         if (!effects || (traces[i].life -= step) <= 0)
@@ -629,6 +720,8 @@ void Game::update() {
             rings.erase(i);
     scrollRoad();
     advanceWave();
+    if (!wounded)
+        total.cleanWave = std::max<int64_t>(total.cleanWave, waves.level);
     dropCoins();
     if (!boss.active())
         flank();
@@ -662,6 +755,8 @@ void Game::update() {
     } else
         sparks.count = numbers.count = 0;
     record().score = std::max(record().score, score);
+    if (oldWave != waves.level || oldScore != score)
+        unlockAwards();
     if (screen == Screen::Play && gun.tier() > mods.taken + 2) {
         // Draw without replacement. Chosen abilities occupy the front of the deck.
         int first = mods.taken * 2;

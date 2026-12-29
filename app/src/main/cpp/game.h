@@ -2,10 +2,11 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <span>
 
 namespace mile {
 constexpr float step = 1.f / 60;
-enum class Screen { Home, Play, Pause, Lost, Settings, Shop, Evolve };
+enum class Screen { Home, Play, Pause, Lost, Settings, Shop, Evolve, Lifetime, Awards };
 enum Cue { Shot = 1, Kill = 2, Hurt = 4, Upgrade = 8, Boom = 16 };
 template <class T, int N> struct Pool {
     std::array<T, N> data;
@@ -104,6 +105,7 @@ struct Bullet {
     std::array<int, 7> ids;
     bool critical = false, explosive = false;
     Round kind = Round::Primary;
+    bool credited = false;
     bool ricochet() const { return kind == Round::Deflected || kind == Round::Reflected; }
 };
 struct Spark {
@@ -183,22 +185,48 @@ struct Finish {
     unsigned base, accent;
 };
 // Indices are saved as ownership bits. Keep the original four suits in order.
-inline constexpr std::array<Finish, 8> suits{{{"ICE", 0, 0x55e6ef, 0x55e6ef},
-                                              {"EMBER", 225, 0xff794a, 0xffb673},
-                                              {"VIOLET", 450, 0xca94ff, 0xf0ceff},
-                                              {"GOLD", 900, 0xffc457, 0xffef99},
-                                              {"NAVY", 90, 0x17356a, 0x84baff},
-                                              {"MINT", 150, 0x26bb91, 0x91ffdb},
-                                              {"ROSE", 330, 0xf45692, 0xffbbd6},
-                                              {"ONYX", 660, 0x252632, 0xdedff5}}};
-inline constexpr std::array<Finish, 8> weapons{{{"STEEL", 0, 0x597687, 0x9dbace},
-                                                {"ADMIRAL", 90, 0x17356a, 0xffd883},
-                                                {"PLASMA", 150, 0x7137bd, 0xef94ff},
-                                                {"FROST", 225, 0x3886c7, 0xa7fbff},
-                                                {"VIPER", 330, 0x176846, 0xb7ff53},
-                                                {"FLARE", 450, 0xa82b21, 0xff8e43},
-                                                {"CHROME", 660, 0x98b5c8, 0xe8ffff},
-                                                {"ECLIPSE", 900, 0x272239, 0xff5798}}};
+inline constexpr std::array<Finish, 12> suits{{{"ICE", 0, 0x55e6ef, 0x55e6ef},
+                                               {"EMBER", 225, 0xff794a, 0xffb673},
+                                               {"VIOLET", 450, 0xca94ff, 0xf0ceff},
+                                               {"GOLD", 900, 0xffc457, 0xffef99},
+                                               {"NAVY", 90, 0x17356a, 0x84baff},
+                                               {"MINT", 150, 0x26bb91, 0x91ffdb},
+                                               {"ROSE", 330, 0xf45692, 0xffbbd6},
+                                               {"ONYX", 660, 0x252632, 0xdedff5},
+                                               {"CRIMSON", -1, 0xa81039, 0xff8096},
+                                               {"WHITEOUT", -1, 0xffffff, 0x88dcff},
+                                               {"ROYAL NAVY", -1, 0x102252, 0xffcf55},
+                                               {"APOCALYPSE", -1, 0x454738, 0xc0ff46}}};
+inline constexpr std::array<Finish, 11> weapons{{{"STEEL", 0, 0x597687, 0x9dbace},
+                                                 {"ADMIRAL", 90, 0x17356a, 0xffd883},
+                                                 {"PLASMA", 150, 0x7137bd, 0xef94ff},
+                                                 {"FROST", 225, 0x3886c7, 0xa7fbff},
+                                                 {"VIPER", 330, 0x176846, 0xb7ff53},
+                                                 {"FLARE", 450, 0xa82b21, 0xff8e43},
+                                                 {"CHROME", 660, 0x98b5c8, 0xe8ffff},
+                                                 {"ECLIPSE", 900, 0x272239, 0xff5798},
+                                                 {"OBSIDIAN", -1, 0x221833, 0xbb92ff},
+                                                 {"INFERNO", -1, 0xd63114, 0xffd64b},
+                                                 {"REACTOR", -1, 0x12695b, 0x83ff46}}};
+struct Award {
+    const char *goal;
+    int target, index;
+    bool weapon;
+    const Finish &item() const { return weapon ? weapons[index] : suits[index]; }
+};
+inline constexpr Award awards[] = {
+    {"TOTAL KILLS", 10000, 8, false}, {"HARD WAVE", 20, 8, true},
+    {"NO DAMAGE WAVE", 10, 9, false}, {"KILL STREAK", 250, 9, true},
+    {"BOMBER CHAIN", 15, 10, true},   {"BEST SCORE", 2000000, 10, false},
+    {"BOSS TYPES", 3, 11, false}};
+struct Stats {
+    int64_t ticks = 0, kills = 0, shots = 0, hits = 0, damage = 0, coins = 0, streak = 0, chain = 0,
+            cleanWave = 0, bossMask = 0;
+    double accuracy() const { return shots ? 100. * hits / shots : 0; }
+};
+inline constexpr float awardY(int i) {
+    return -161 + 54 * i;
+}
 inline constexpr int chestRewards[] = {1, 3, 5};
 inline constexpr float shopX(int index) {
     return 103 + 154 * (index % 2);
@@ -207,6 +235,14 @@ inline constexpr float shopY(int index) {
     return -57 + 57 * (index / 2);
 }
 struct Game {
+    Stats run, total;
+    Record prior;
+    bool wounded = false;
+    int newAwards = 0;
+    int district() const { return ((waves.level - 1) / 5) % 6; }
+    int64_t progress(int i) const;
+    bool earned(const Award &a) const { return (a.weapon ? ownedWeapons : owned) & (1 << a.index); }
+    void unlockAwards();
     bool laneMode = false;
     int difficulty = 0, wallet = 0, owned = 1, color = 0, runCoins = 0;
     std::array<Record, 6> records{};
@@ -225,7 +261,9 @@ struct Game {
     int ownedWeapons = 1, weaponSkin = 0;
     bool weaponTab = false;
     int preview = 0;
-    const auto &catalog() const { return weaponTab ? weapons : suits; }
+    std::span<const Finish> catalog() const {
+        return {weaponTab ? weapons.data() : suits.data(), 8};
+    }
     int equipped() const { return weaponTab ? weaponSkin : color; }
     bool unlocked(int i) const { return (weaponTab ? ownedWeapons : owned) & (1 << i); }
     void equipPreview();

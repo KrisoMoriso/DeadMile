@@ -14,8 +14,8 @@ public final class MainActivity extends Activity {
     static {
         System.loadLibrary("deadmile");
     }
-    private static native void create(int[] profile, int options);
-    private static native void snapshot(int[] profile);
+    private static native void create(int[] profile, long[] totals, int options);
+    private static native void snapshot(int[] profile, long[] totals);
     private static native int frame(
         long now, int width, int height, int input, float x, float y, float drag);
     private Stage stage;
@@ -91,17 +91,25 @@ public final class MainActivity extends Activity {
             "wallet", "owned", "color", "difficulty", "ownedWeapons", "weaponSkin"
         };
         final int[] profile = new int[keys.length];
+        final String[] counterKeys = {"ticks", "kills", "shots", "hits", "damage", "coinsEarned",
+            "longestStreak", "bomberChain", "cleanWave", "bossMask"};
+        final long[] totals = new long[counterKeys.length];
         int w, h, input, options = prefs.getInt("options", 3);
         boolean initialized;
 
         void saveRecords() {
             if (!initialized) return;
-            snapshot(profile);
+            snapshot(profile, totals);
             SharedPreferences.Editor changes = null;
             for (int i = 0; i < keys.length; i++) {
                 if (prefs.getInt(keys[i], 0) == profile[i]) continue;
                 if (changes == null) changes = prefs.edit();
                 changes.putInt(keys[i], profile[i]);
+            }
+            for (int i = 0; i < counterKeys.length; i++) {
+                if (prefs.getLong(counterKeys[i], 0) == totals[i]) continue;
+                if (changes == null) changes = prefs.edit();
+                changes.putLong(counterKeys[i], totals[i]);
             }
             if (changes != null) changes.apply();
         }
@@ -171,7 +179,9 @@ public final class MainActivity extends Activity {
         public void onSurfaceCreated(GL10 gl, EGLConfig config) {
             if (initialized) saveRecords();
             for (int i = 0; i < keys.length; i++) profile[i] = prefs.getInt(keys[i], 0);
-            create(profile, options);
+            for (int i = 0; i < counterKeys.length; i++)
+                totals[i] = prefs.getLong(counterKeys[i], 0);
+            create(profile, totals, options);
             initialized = true;
         }
         @Override

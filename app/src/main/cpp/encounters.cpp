@@ -262,6 +262,7 @@ void Game::hurt(int loss) {
         cues |= Upgrade;
         return;
     }
+    wounded = true;
     hp = std::max(0, hp - loss);
     immune = .62f;
     shake = .2f;

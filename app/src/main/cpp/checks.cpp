@@ -666,7 +666,97 @@ static void bossChecks() {
             assert(g.hp == (dodge ? 100 : wave == 10 ? 70 : 80));
         }
 }
+static void statsChecks() {
+    Game g;
+    g.start();
+    for (int wave = 1; wave <= 61; wave++) {
+        g.waves.level = wave;
+        assert(g.district() == ((wave - 1) % 30) / 5);
+    }
+    g.start();
+    g.gun.pellets = 3;
+    g.gun.pierce = 2;
+    g.spawnZombie(180, 200, Walker, 60);
+    g.fire();
+    assert(g.run.shots == 3 && !g.run.hits);
+    g.bullets.count = 1;
+    g.bullets[0] = {180, 204, 0, -300, 50, 3, {}};
+    g.spawnZombie(180, 200, Walker, 60);
+    g.collide();
+    assert(g.run.hits == 1 && g.run.damage == 34 && g.total.kills == 2 && g.run.streak == 2);
+    assert(g.run.accuracy() > 33 && g.run.accuracy() < 34);
+    g.bank(5);
+    g.start();
+    assert(g.run.shots == 0 && !g.run.damage && g.total.shots == 3 && g.total.coins == 5);
+    // Two simultaneous detonations must count as two separate chains.
+    for (int x : {60, 260}) {
+        for (int i = 0; i < 8; i++)
+            g.spawnZombie(x, 200 + i * 15, Bomber, 70);
+        g.bullets.add({float(x), 203, 0, -300, 50, 1, {}});
+    }
+    g.collide();
+    assert(g.total.chain == 8 && g.run.kills == 16);
+    g.start();
+    for (int i = 0; i < 15; i++)
+        g.spawnZombie(150, 200 + i * 20, Bomber, 70);
+    g.bullets.add({150, 203, 0, -300, 50, 1, {}});
+    g.collide();
+    g.unlockAwards();
+    assert(g.earned(awards[4]) && g.run.chain == 15);
+    g.start();
+    g.hurt(10);
+    g.grant(7);
+    g.waves.level = 9;
+    g.waves.elapsed = 20;
+    g.update();
+    assert(g.hp == 100 && !g.earned(awards[2]));
+    g.start();
+    g.waves.level = 9;
+    g.waves.elapsed = 20;
+    g.update();
+    assert(g.earned(awards[2]));
+    g.start();
+    g.records[5].wave = 20;
+    g.records[0].score = 2000000;
+    g.unlockAwards();
+    assert(g.earned(awards[1]) && g.earned(awards[5]));
+    g.screen = Screen::Home;
+    auto tap = [&](float x, float y) { g.tap(x, g.center() + y); };
+    tap(180, 226);
+    assert(g.screen == Screen::Lifetime);
+    tap(180, 178);
+    assert(g.screen == Screen::Awards);
+    tap(180, awardY(0));
+    assert(!g.color);
+    g.total.kills = 10000;
+    g.total.streak = 250;
+    g.total.bossMask = 7;
+    g.unlockAwards();
+    for (int i = 0; i < 7; i++) {
+        auto &a = awards[i];
+        assert(g.earned(a));
+        tap(180, awardY(i));
+        assert((a.weapon ? g.weaponSkin : g.color) == a.index);
+    }
+    assert(g.wallet == 5 && g.color == 11 && g.weaponSkin == 10);
+    tap(180, 235);
+    tap(180, 235);
+    tap(110, 226);
+    assert(g.screen == Screen::Shop && g.preview < int(g.catalog().size()));
+    tap(257, -113);
+    assert(g.preview < int(g.catalog().size()));
+    g.start();
+    assert(g.earned(awards[0]) && !g.newAwards && g.damage() == 10 && g.shotCount() == 1);
+    g.screen = Screen::Lost;
+    tap(110, 222);
+    assert(g.screen == Screen::Settings);
+    tap(180, 136);
+    assert(g.screen == Screen::Lost);
+    tap(250, 222);
+    assert(g.screen == Screen::Home);
+}
 int main() {
+    statsChecks();
     bossChecks();
     evolutionChecks();
     enduranceChecks();
@@ -741,7 +831,7 @@ int main() {
         int record = g.record().score;
         int waveRecord = g.record().wave;
         assert(waveRecord >= g.waves.level);
-        g.tap(180, g.center() + 65);
+        g.tap(180, g.center() + 163);
         assert(g.score == 0 && g.hp == 100 && g.record().score == record &&
                g.record().wave == waveRecord);
     }
