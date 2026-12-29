@@ -73,7 +73,7 @@ In Settings, tap the frame rate to cycle between 60 FPS (default), 120 FPS (High
 
 ## Road encounters
 
-Waves 5, 15, 25 and so on bring a special event. A banner gives three seconds of warning. The same event cannot occur twice in succession. Enemies already on the road keep moving.
+Special events appear on wave 5, then on waves 12, 17, 22 and every five waves after that. A banner gives three seconds of warning. The same event cannot occur twice in succession. Enemies already on the road keep moving.
 
 | Event | What to expect |
 | --- | --- |
@@ -91,13 +91,18 @@ In ordinary waves, watch for pink **splitters** that release two small zombies w
 
 ### Boss fights
 
-Every tenth wave lasts until you defeat the boss or fall. Watch for the three-second arrival warning. Move outside the red strip before the attack lands. Gates and Lane progress pause during the fight. Enemies and objects already on the road remain in play.
+Bosses arrive on wave 10 and every five waves thereafter. The fight lasts until you defeat the boss or fall. Watch for the three-second arrival warning. Dodge the marked lanes and acid pools. Gates and Lane progress pause during the fight. Enemies and objects already on the road remain in play.
 
 | First wave | Boss | How to fight |
 | --- | --- | --- |
 | 10 | Juggernaut | Break both gold shoulder plates to expose the red core. Sidestep the charge once the lane locks. |
-| 20 | The Mother | Focus on the pink core while clearing the small zombies she releases. Dodge her marked strike. |
-| 30 | The Convoy | Destroy all three moving sections. Each broken section releases a pack, including the last one. |
+| 15 | The Mother | Focus on the pink core while clearing the small zombies she releases. Dodge her marked strike. |
+| 20 | The Convoy | Destroy all three moving sections. Each broken section releases a pack, including the last one. |
+| 25 | The Spitter | Hit the open mouth for double damage. Breaking the side sacs reduces the number and frequency of acid pools. |
+| 30 | The Twins | Dodge alternating charges. Weaken both, then finish the second within 1.5 seconds before it enrages. |
+| 35 | The Behemoth | Break three armor plates. Dodge changing slam patterns and target the exposed heart for the last quarter of health. |
+
+Later rotations shorten recovery by up to one second. The warning before each attack still lasts 1.2 seconds.
 
 The rotation repeats from wave 40. Boss health depends on difficulty and your permanent weapon damage, fire rate and shot count at entry. Temporary boosts and evolutions add firepower without increasing boss health. Each victory banks **3, 9 or 15 coins** on Easy, Normal or Hard and adds **one armor charge** for this run. Each charge blocks one hit. The cyan outline shows when you have armor.
 
@@ -117,7 +122,9 @@ Open **Stats** on the main menu for lifetime totals across all difficulties and 
 | Reach a 250-kill streak | Inferno weapon |
 | Detonate 15 bombers in one chain | Reactor weapon |
 | Score 2,000,000 in one run | Royal Navy suit |
-| Defeat all three boss types across runs | Apocalypse suit |
+| Defeat all six boss types across runs | Apocalypse suit |
+
+Previously earned Apocalypse suits stay unlocked. Progress on the original three bosses carries over.
 
 Existing score and Hard wave records count toward their rewards. Counters that older versions did not save start with v1.6. Progress stays local to the installed app.
 

@@ -421,12 +421,12 @@ static void enduranceChecks() {
             g.start();
             Event last = Ordinary;
             int peak = 0;
-            while (g.waves.level < 36) {
+            while (g.waves.level < 42) {
                 // Exercise late waves and checkpoint accounting independently of player skill.
                 g.immune = 1;
                 if (g.waves.elapsed < step) {
-                    assert(bool(g.waves.event) == (g.waves.level % 10 == 5));
-                    assert(g.boss.active() == (g.waves.level % 10 == 0));
+                    assert(bool(g.waves.event) == eventWave(g.waves.level));
+                    assert(g.boss.active() == Boss::due(g.waves.level));
                     if (g.waves.event) {
                         assert(last != g.waves.event);
                         last = g.waves.event;
@@ -454,6 +454,7 @@ static void enduranceChecks() {
                 assert(g.screen == Screen::Play && g.enemies.count < 512);
                 assert(g.runCoins == g.wallet && g.wallet == g.record().coins);
             }
+            assert(g.total.bossMask == 63 && g.earned(awards[6]));
             printf("Mode %d difficulty %d peak enemies %d coins %d\n", lane, difficulty, peak,
                    g.wallet);
         }
@@ -586,7 +587,7 @@ static void evolutionChecks() {
 }
 static void bossChecks() {
     for (bool lane : {false, true})
-        for (int wave : {10, 20, 30, 40}) {
+        for (int wave : {10, 15, 20, 40}) {
             Game g;
             g.laneMode = lane;
             g.difficulty = 1;
@@ -600,8 +601,8 @@ static void bossChecks() {
             g.advanceWave();
             assert(g.boss.active() && !g.waves.event && !g.waves.pack.count);
             assert(g.record().wave == wave && g.waves.level == wave);
-            assert(g.boss.kind == (wave == 20   ? BossKind::Mother
-                                   : wave == 30 ? BossKind::Convoy
+            assert(g.boss.kind == (wave == 15   ? BossKind::Mother
+                                   : wave == 20 ? BossKind::Convoy
                                                 : BossKind::Juggernaut));
             g.tap(330, 40);
             g.update();
@@ -631,7 +632,7 @@ static void bossChecks() {
             if (g.boss.kind != BossKind::Mother) {
                 int before = g.enemies.count;
                 destroy(BossLeft);
-                if (wave == 30)
+                if (wave == 20)
                     assert(g.enemies.count == before + 7);
                 assert(g.boss.active() && !g.wallet);
                 destroy(BossRight);
@@ -648,7 +649,7 @@ static void bossChecks() {
             g.start();
             assert(!g.boss.active() && !g.armor && !g.victory && g.wallet == 9);
         }
-    for (int wave : {10, 20, 30})
+    for (int wave : {10, 15, 20})
         for (bool dodge : {false, true}) {
             Game g;
             g.start();
@@ -657,7 +658,7 @@ static void bossChecks() {
             for (int i = 0; i < 150; ++i)
                 g.updateBoss();
             assert(g.boss.warning() && g.hp == 100 && g.boss.aim == 180);
-            if (wave == 20)
+            if (wave == 15)
                 assert(g.enemies.count == 6);
             if (dodge)
                 g.x = 310;
@@ -730,7 +731,7 @@ static void statsChecks() {
     assert(!g.color);
     g.total.kills = 10000;
     g.total.streak = 250;
-    g.total.bossMask = 7;
+    g.total.bossMask = 63;
     g.unlockAwards();
     for (int i = 0; i < 7; i++) {
         auto &a = awards[i];
@@ -755,7 +756,98 @@ static void statsChecks() {
     tap(250, 222);
     assert(g.screen == Screen::Home);
 }
+static void expansionChecks() {
+    Game g;
+    for (int wave = 1; wave <= 70; ++wave) {
+        assert(Boss::due(wave) == (wave >= 10 && wave % 5 == 0));
+        assert(eventWave(wave) == (wave == 5 || (wave >= 12 && (wave - 12) % 5 == 0)));
+        assert(!eventWave(wave) || !Boss::due(wave));
+        if (Boss::due(wave))
+            assert(int(Boss::at(wave)) == ((wave - 10) % 30) / 5);
+    }
+    g.total.bossMask = 7;
+    g.unlockAwards();
+    assert(!g.earned(awards[6]));
+    g.owned |= 1 << 11;
+    g.unlockAwards();
+    assert(g.earned(awards[6]));
+    auto begin = [&](int wave) {
+        g.start();
+        g.waves.level = wave;
+        g.beginBoss();
+    };
+    auto advance = [&](int n) {
+        for (int i = 0; i < n; ++i)
+            g.updateBoss();
+    };
+    auto remove = [&](int type) {
+        for (auto &z : g.enemies)
+            if (z.type == type) {
+                z.hp = 0;
+                g.moveEnemies();
+                return;
+            }
+        assert(false);
+    };
+    auto &b = g.boss;
+    begin(25);
+    int fast = b.recoverySkip();
+    advance(Boss::lockOn);
+    g.bullets.add({180, 190, 0, -300, 10, 1, {}});
+    g.collide();
+    assert(g.run.damage == 20 && g.numbers[0].value == 20);
+    advance(Boss::windup);
+    assert(g.puddles.count == 3);
+    float y = g.puddles[0].y;
+    g.scrollRoad();
+    assert(std::abs(g.puddles[0].y - y - roadSpeed * step) < .001f);
+    remove(BossLeft);
+    assert(b.recoverySkip() < fast);
+    remove(BossCore);
+    assert(!b.active() && !g.enemies.count && g.waves.level == 26);
+    begin(30);
+    advance(Boss::cycle);
+    assert(b.attacker == BossRight);
+    remove(BossLeft);
+    advance(89);
+    assert(!b.enraged());
+    advance(1);
+    assert(b.enraged());
+    remove(BossRight);
+    assert(g.waves.level == 31 && g.armor == 1);
+    begin(30);
+    remove(BossRight);
+    remove(BossLeft);
+    assert(!b.active() && g.armor == 1);
+    begin(35);
+    advance(Boss::lockOn);
+    assert(b.slams == 1);
+    remove(BossLeft);
+    assert(b.slams == 1);
+    advance(Boss::cycle);
+    assert(b.slams == 2 && b.width == 26);
+    remove(BossRight);
+    b.tick = Boss::lockOn - 1;
+    advance(1);
+    assert(b.width == 36);
+    remove(BossCore);
+    assert(b.heart && b.active() && !g.armor);
+    advance(Boss::lockOn - b.tick);
+    assert(b.slams == 3 && b.warning());
+    g.immune = 0;
+    g.x = b.strikeX(2);
+    int hp = g.hp;
+    advance(Boss::windup);
+    assert(g.hp == hp - 20);
+    remove(BossCore);
+    assert(g.waves.level == 36 && g.armor == 1);
+    begin(40);
+    assert(b.haste == 12);
+    begin(340);
+    assert(b.haste == 60);
+}
 int main() {
+    expansionChecks();
     statsChecks();
     bossChecks();
     evolutionChecks();

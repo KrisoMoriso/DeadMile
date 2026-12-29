@@ -370,7 +370,7 @@ constexpr Card cards[EvolutionCount] = {
     {"ELECTRIC",
      "25% CHANCE TO ARC",
      "2 JUMPS AT HALF DAMAGE",
-     0xc298ff,
+     0xffe525,
      {6, 12, 24, 62, 127, 12, 24, 48, 32}},
     {"EXPLOSIVE",
      "EVERY 10TH VOLLEY",
@@ -874,23 +874,84 @@ void drawBoss(const Game &g, float back) {
     auto &b = g.boss;
     float x = b.x + (b.previousX - b.x) * back, y = b.y + (b.previousY - b.y) * back;
     bool jug = b.kind == BossKind::Juggernaut;
-    if (!jug && b.tick >= Boss::strike && b.tick < Boss::strike + 8) {
+    bool acid = b.kind == BossKind::Spitter, giant = b.kind == BossKind::Behemoth;
+    if (!b.charging() && !acid && !giant && b.tick >= Boss::strike && b.tick < Boss::strike + 8) {
         Color c = b.kind == BossKind::Mother ? lime : gold;
         rect(b.aim - 5, y, 10, g.line() - y, c);
         rect(b.aim - 2, y, 4, g.line() - y, white);
         box(b.aim, g.line(), 2 * b.reach(), 12, c);
     }
-    if (b.warning() || (jug && b.tick >= Boss::strike && b.tick <= Boss::impact)) {
-        float width = 2 * b.reach();
-        float top = std::min(y, g.line() - 1);
-        rect(b.aim - width / 2, top, width, g.line() - top + 20, red, 48);
-        for (int side : {-1, 1})
-            rect(b.aim + side * b.reach() - 1, top, 3, g.line() - top + 20, red);
-        float fill = width * std::min(1.f, float(b.tick - Boss::lockOn) / Boss::windup);
-        box(b.aim, g.line() + 21, width, 6, ink);
-        box(b.aim, g.line() + 21, fill, 4, red);
-        box(b.aim, g.line() - 52, 68, 19, ink);
-        text(b.aim, g.line() - 52, jug ? "CHARGE" : "DODGE", 1.56f, red);
+    if (acid && b.warning()) {
+        for (int i = -1; i <= 1; i++) {
+            if (!(b.parts & (1 << (i + 1))))
+                continue;
+            float px = std::clamp(b.aim + 71 * i, 35.f, 325.f), py = g.line() - (i ? 128 : 70);
+            box(px, py, 54, 24, ink);
+            box(px, py, 50, 20, 0x485621);
+            text(px, py, "ACID", 1.58f, lime);
+            float t = float(b.tick - Boss::lockOn) / Boss::windup;
+            float sx = x + i * 42;
+            box(sx + (px - sx) * t, y + (py - y) * t, 9, 9, lime);
+        }
+    } else if (b.warning() || (b.charging() && b.tick >= Boss::strike && b.tick <= Boss::impact)) {
+        for (int i = 0; i < b.slams; ++i) {
+            float aim = b.strikeX(i);
+            float width = 2 * b.reach();
+            float top = std::min(y, g.line() - 1);
+            rect(aim - width / 2, top, width, g.line() - top + 20, red, 48);
+            for (int side : {-1, 1})
+                rect(aim + side * b.reach() - 1, top, 3, g.line() - top + 20, red);
+            float fill = width * std::min(1.f, float(b.tick - Boss::lockOn) / Boss::windup);
+            box(aim, g.line() + 21, width, 6, ink);
+            box(aim, g.line() + 21, fill, 4, red);
+            box(aim, g.line() - 52, giant ? 48 : 68, 19, ink);
+            text(aim, g.line() - 52,
+                 giant          ? "SLAM"
+                 : b.charging() ? "CHARGE"
+                                : "DODGE",
+                 1.56f, red);
+        }
+    }
+    if (b.kind == BossKind::Twins)
+        return;
+    if (acid) {
+        box(x, y, 104, 48, ink);
+        box(x, y, 84, 38, 0x577432);
+        box(x, y - 20, 54, 43, ink);
+        box(x, y - 22, 46, 32, 0x9cad44);
+        for (int s : {-1, 1}) {
+            box(x + 12 * s, y - 24, 15, 12, ink);
+            box(x + 12 * s, y - 23, 7, 6, lime);
+            box(x + 24 * s, y + 19, 10, 20, 0x8b9b3e);
+            box(x + 24 * s, y + 27, 15, 6, ink);
+        }
+        return;
+    }
+    if (giant) {
+        box(x, y, 258, 58, ink);
+        box(x, y, 248, 48, 0x563244);
+        box(x, y, 140, 75, ink);
+        box(x, y, 130, 67, 0x703949);
+        for (int s : {-1, 1}) {
+            box(x + 96 * s, y - 22, 58, 35, ink);
+            box(x + 96 * s, y - 22, 50, 26, 0x805768);
+            for (int j = 0; j < 3; j++) {
+                box(x + s * (78 + j * 17), y - 37, 8, 16, muted);
+                box(x + s * 43, y - 8 + j * 12, 32, 6, 0xc97961);
+            }
+            box(x + s * 128, y + 12, 27, 42, ink);
+            box(x + s * 128, y + 12, 21, 34, 0x996055);
+            box(x + s * 17, y - 28, 22, 6, b.heart ? red : gold);
+        }
+        if (b.tick >= Boss::strike && b.tick < Boss::strike + 15)
+            for (int i = 0; i < b.slams; ++i) {
+                float px = b.strikeX(i);
+                box(px, g.line() - 8, 50, 50, ink);
+                for (int j = -1; j <= 1; ++j)
+                    box(px + j * 15, g.line() - 10, 12, 36, 0xc97961);
+                box(px, g.line() + 10, 42, 5, gold);
+            }
+        return;
     }
     if (jug) {
         box(x, y + 5, 96, 44, ink);
@@ -944,11 +1005,49 @@ void drawBoss(const Game &g, float back) {
         box(x, y - 17, 124, 4, 0xab5532);
     }
 }
-void drawTarget(const Zombie &z, BossKind kind) {
+void drawTarget(const Zombie &z, const Boss &b) {
+    auto kind = b.kind;
     float x = z.x, y = z.y;
     bool plate = kind == BossKind::Juggernaut && z.type != BossCore;
     Color c = z.flash > 0 ? white : plate ? gold : kind == BossKind::Mother ? 0xf381d9 : 0xff6047;
-    if (plate || kind == BossKind::Convoy) {
+    if (kind == BossKind::Twins) {
+        int side = z.type == BossLeft ? -1 : 1;
+        c = z.flash > 0 ? white : b.enraged() ? red : side < 0 ? sky : gold;
+        box(x, y, 38, 42, ink);
+        box(x, y + 5, 30, 26, c);
+        box(x, y - 11, 34, 29, ink);
+        box(x, y - 12, 26, 20, 0xf1dfbc);
+        box(x, y - 14, 32, 8, c);
+        box(x + side * 7, y - 14, 6, 5, ink);
+        box(x - side * 22, y - 16, 16, 5, c);
+        for (int s : {-1, 1}) {
+            box(x + s * 19, y + 8, 9, 17, ink);
+            box(x + s * 19, y + 15, 6, 15, white);
+            box(x + s * 7, y + 20, 10, 9, ink);
+        }
+        if (b.attacker == z.type)
+            box(x, y - 30, 18, 4, red);
+    } else if (kind == BossKind::Spitter) {
+        if (z.type == BossCore) {
+            float h = b.warning() ? 32 : 15;
+            box(x, y + 6, 36, h, ink);
+            box(x, y + 6, 24, h - 7, b.warning() ? red : 0x91344b);
+            for (int i = -1; i <= 1; ++i)
+                box(x + i * 10, y + 9 - h / 2, 5, 6, white);
+        } else {
+            c = z.flash > 0 ? white : lime;
+            box(x, y, 34, 44, ink);
+            box(x, y, 28, 37, 0x497134);
+            box(x, y + 4, 22, 24, c);
+            box(x - 6, y - 5, 6, 14, white);
+        }
+    } else if (kind == BossKind::Behemoth && b.heart) {
+        for (int s : {-1, 1})
+            box(x + s * 10, y - 6, 19, 21, c);
+        box(x, y + 7, 27, 12, c);
+        box(x, y + 16, 12, 6, c);
+        box(x - 10, y - 9, 8, 5, white);
+    } else if (plate || kind == BossKind::Convoy || kind == BossKind::Behemoth) {
         box(x, y, 41, 41, ink);
         box(x, y, 35, 35, c);
         box(x, y, 29, 25, 0x493848);
@@ -970,18 +1069,23 @@ void bossBanner(Game &g) {
     auto &b = g.boss;
     int64_t hp = 0;
     for (auto &z : g.enemies)
-        if (z.type >= BossLeft)
+        if (z.type >= BossLeft && (b.kind != BossKind::Spitter || z.type == BossCore))
             hp += z.hp;
     bool plated = b.kind == BossKind::Juggernaut && b.parts != Boss::coreMask;
-    if (plated)
+    if (plated || (b.kind == BossKind::Behemoth && !b.heart))
         hp += b.unit;
     box(180, 113, 284, 30, ink);
     label(180, 108, 1.43f, white, "%s  /  %s", bossNames[int(b.kind)],
-          plated                       ? "BREAK PLATES"
-          : b.kind == BossKind::Convoy ? "BREAK SECTIONS"
-                                       : "HIT CORE");
+          b.kind == BossKind::Spitter    ? (b.warning() ? "MOUTH X2" : "SACS SLOW ACID")
+          : b.kind == BossKind::Twins    ? (b.rageDelay   ? "FINISH NOW"
+                                            : b.enraged() ? "ENRAGED"
+                                                          : "SPLIT FIRE")
+          : b.kind == BossKind::Behemoth ? (b.heart ? "HIT HEART" : "BREAK ARMOR")
+          : plated                       ? "BREAK PLATES"
+          : b.kind == BossKind::Convoy   ? "BREAK SECTIONS"
+                                         : "HIT CORE");
     rect(44, 119, 272, 5, 0x493848);
-    rect(44, 119, 272.f * hp / (3 * b.unit), 5, red);
+    rect(44, 119, 272.f * hp / ((b.kind == BossKind::Behemoth ? 4 : 3) * b.unit), 5, red);
 }
 void battle(Game &g, float fraction) {
     // At high refresh, draw between simulation ticks. Predict steering to avoid input lag.
@@ -1025,7 +1129,7 @@ void battle(Game &g, float fraction) {
         }
         auto z = position(enemy);
         if (z.type >= BossLeft)
-            drawTarget(z, g.boss.kind);
+            drawTarget(z, g.boss);
         else
             zombie(z.x, z.y, z.type, z.r * .1f, z.flash > 0,
                    ((int(g.time * 9) + z.id) & 1) ? 2 : -2);
@@ -1070,7 +1174,7 @@ void battle(Game &g, float fraction) {
             for (int i = 0; i <= 16; ++i) {
                 float u = i / 16.f, jitter = (i % 8 < 4 ? i % 4 : 4 - i % 4) - 2;
                 box(t.x + (t.endX - t.x) * u + jitter, t.y + (t.endY - t.y) * u - jitter, 5, 5,
-                    cards[Electric].color);
+                    i >= 6 && i <= 10 ? 0xfffca8 : cards[Electric].color);
             }
         }
     }
@@ -1170,7 +1274,7 @@ void battle(Game &g, float fraction) {
         box(180, 112, 282, 26, ink);
         label(180, 112, 1.46f, sky, "BOSS DOWN  +%d COINS  +1 ARMOR",
               3 * chestRewards[g.difficulty]);
-    } else if (g.waves.level % 10 == 9 && g.waves.elapsed >= 17) {
+    } else if (Boss::due(g.waves.level + 1) && g.waves.elapsed >= 17) {
         box(180, 112, 282, 26, ink);
         label(180, 112, 1.65f, red, "BOSS  /  %s  %d", bossNames[int(Boss::at(g.waves.level + 1))],
               int(std::ceil(20 - g.waves.elapsed)));

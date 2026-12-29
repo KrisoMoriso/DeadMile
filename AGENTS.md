@@ -41,13 +41,14 @@ Sections 1, 5 and 9 document approved v1.3 gameplay, section 2 covers v1.4, sect
 | 1.4 | Approved. Weapon evolutions and build variety (2). |
 | 1.5 | Approved. Boss encounters (3). |
 | 1.6 | Approved. Changing environments, achievements and statistics (4, 7, 8). |
+| 1.6.1 | Approved. Six-boss rotation, revised event schedule and yellow Electric arcs. |
 | 1.7 | Overdrive and starting weapons (6, 10). |
 
 Check current code and tags before relying on this snapshot. No release or publication is scheduled automatically. GUIDE.md is a v1.4 reading guide and does not need routine updates.
 
 ### 1. Special waves
 
-Announce a random event three seconds before waves 5, 15, 25 and so on in both modes. Avoid consecutive repeats and keep existing enemies on the road. Every tenth wave is reserved for a boss.
+Announce a random event three seconds before waves 5, 12, 17, 22 and every five waves thereafter in both modes. Avoid consecutive repeats and keep existing enemies on the road. Reserve wave 10 and every fifth wave thereafter for bosses.
 
 - **Stampede** fills the road with tightly packed, weaker walkers.
 - **Blitz** sends only runners.
@@ -63,11 +64,15 @@ Mk 2, 3 and 4 require 3, 10 and 40 weapon upgrades respectively. Medkits do not 
 
 ### 3. Boss fights
 
-Rotate the three bosses below every tenth wave in both modes. Pause gates and Lane progress until victory. Keep attack warnings visible with effects disabled. Victory grants three chests worth of coins and one stackable armor charge that blocks one hit. Armor resets on restart.
+Rotate the six bosses below from wave 10 every five waves in both modes. Keep the 1.2 second warning even as recovery gets shorter in later rotations. Preserve existing Apocalypse unlocks and boss mask bits. Pause gates and Lane progress until victory. Keep attack warnings visible with effects disabled. Victory grants three chests worth of coins and one stackable armor charge that blocks one hit. Armor resets on restart.
 
 - **The Juggernaut** has two breakable shoulder plates, an exposed weak point and a telegraphed lane charge.
 - **The Mother** advances slowly while spawning smaller zombies, forcing the player to divide fire.
 - **The Convoy** is an armored vehicle overrun by zombies. Breaking individual sections releases hordes.
+
+- **The Spitter** drops ground-fixed acid. Side sacs control attack frequency and the open mouth takes double damage.
+- **The Twins** alternate charges. The survivor enrages after 1.5 seconds.
+- **The Behemoth** changes slam patterns as armor breaks and exposes its heart for the last quarter of health.
 
 ### 4. Changing environments
 

@@ -468,6 +468,8 @@ void Game::collide() {
     int tail = 0, root = -1;
     auto damageTarget = [&](int index, int amount) {
         auto &z = enemies[index];
+        if (z.type == BossCore && boss.kind == BossKind::Spitter && boss.warning())
+            amount *= 2;
         int actual = std::min(amount, z.hp);
         run.damage += actual;
         total.damage += actual;
@@ -483,6 +485,7 @@ void Game::collide() {
             }
         } else
             burst(z.x, z.y, 3, 0xffcb58);
+        return amount;
     };
     if (mods.has(Fire))
         for (int i = 0; i < enemies.count; ++i) {
@@ -611,9 +614,9 @@ void Game::collide() {
                         ++run.hits;
                         ++total.hits;
                     }
+                    int dealt = damageTarget(victim, b.damage);
                     if (effects)
-                        numbers.add({target.x, target.y - 13, .45f, b.damage, b.critical});
-                    damageTarget(victim, b.damage);
+                        numbers.add({target.x, target.y - 13, .45f, dealt, b.critical});
                     if (b.kind == Round::Primary && mods.active) {
                         if (mods.has(Fire) && target.hp > 0) {
                             if (!target.burn)

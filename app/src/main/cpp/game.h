@@ -37,20 +37,40 @@ enum Kind {
     BossCore,
     BossRight
 };
-enum class BossKind { Juggernaut, Mother, Convoy };
-inline constexpr const char *bossNames[] = {"JUGGERNAUT", "THE MOTHER", "THE CONVOY"};
+// Values are saved as achievement bits. Keep the original three in order.
+enum class BossKind { Juggernaut, Mother, Convoy, Spitter, Twins, Behemoth };
+inline constexpr const char *bossNames[] = {"JUGGERNAUT",  "THE MOTHER", "THE CONVOY",
+                                            "THE SPITTER", "THE TWINS",  "BEHEMOTH"};
+inline constexpr bool eventWave(int wave) {
+    return wave == 5 || (wave >= 12 && wave % 5 == 2);
+}
 struct Boss {
     static constexpr int lockOn = 150, windup = 72, strike = lockOn + windup, impact = strike + 24,
                          cycle = impact + 36;
     static constexpr int coreMask = 1 << (BossCore - BossLeft);
     BossKind kind = BossKind::Juggernaut;
-    static BossKind at(int wave) { return BossKind((wave / 10 - 1) % 3); }
+    static constexpr bool due(int wave) { return wave >= 10 && wave % 5 == 0; }
+    static BossKind at(int wave) { return BossKind(((wave - 10) / 5) % 6); }
+    int haste = 0, attacker = BossLeft, rageDelay = 0, slams = 1;
+    bool heart = false;
+    float width = 36;
+    bool charging() const { return kind == BossKind::Juggernaut || kind == BossKind::Twins; }
+    bool enraged() const { return kind == BossKind::Twins && parts != 5 && !rageDelay; }
+    float strikeX(int i) const {
+        return std::clamp(aim, 35.f, 325.f) + (aim < 180 ? 1 : -1) * i * 72;
+    }
+    int recoverySkip() const;
     float x = 180, y = 186, previousX = 180, previousY = 186, aim = 180, travel = 0;
     int tick = 0, parts = 0, unit = 0;
     bool active() const { return parts != 0; }
     bool warning() const { return tick >= lockOn && tick < strike; }
-    float reach() const { return kind == BossKind::Juggernaut ? 61 : 36; }
-    float partX(int type) const { return x + (type - BossCore) * 42; }
+    float reach() const { return width; }
+    float partX(int type) const {
+        return x + (type - BossCore) * (kind == BossKind::Twins      ? 88
+                                        : kind == BossKind::Behemoth ? 82
+                                                                     : 42);
+    }
+    float partY(int type) const { return kind == BossKind::Twins && type != attacker ? 186 : y; }
 };
 constexpr float roadSpeed = 52, roadPeriod = 96;
 enum Prop { Barrel, Car, Transformer, Barricade, Ammo };
@@ -218,7 +238,7 @@ inline constexpr Award awards[] = {
     {"TOTAL KILLS", 10000, 8, false}, {"HARD WAVE", 20, 8, true},
     {"NO DAMAGE WAVE", 10, 9, false}, {"KILL STREAK", 250, 9, true},
     {"BOMBER CHAIN", 15, 10, true},   {"BEST SCORE", 2000000, 10, false},
-    {"BOSS TYPES", 3, 11, false}};
+    {"BOSS TYPES", 6, 11, false}};
 struct Stats {
     int64_t ticks = 0, kills = 0, shots = 0, hits = 0, damage = 0, coins = 0, streak = 0, chain = 0,
             cleanWave = 0, bossMask = 0;

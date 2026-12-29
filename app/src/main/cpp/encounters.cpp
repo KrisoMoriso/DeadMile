@@ -123,9 +123,10 @@ void Game::advanceWave() {
     if (boss.active())
         return;
     // Reserve room for all three targets before starting a boss wave.
-    if (w.level % 10 == 9 && w.elapsed + step >= 20 && enemies.count > int(enemies.data.size()) - 3)
+    if (Boss::due(w.level + 1) && w.elapsed + step >= 20 &&
+        enemies.count > int(enemies.data.size()) - 3)
         return;
-    if (w.level % 10 == 4 && w.elapsed >= 17 && !w.upcoming) {
+    if (eventWave(w.level + 1) && w.elapsed >= 17 && !w.upcoming) {
         // Draw uniformly without repeating the preceding event.
         int pick = 1 + random(w.lastEvent ? 6 : 7);
         if (w.lastEvent && pick >= w.lastEvent)
@@ -133,7 +134,7 @@ void Game::advanceWave() {
         w.upcoming = Event(pick);
     }
     if ((w.elapsed += step) >= 20) {
-        if (w.event || w.upcoming || w.level % 10 == 9) {
+        if (w.event || w.upcoming || Boss::due(w.level + 1)) {
             w.cursor = w.pack.count = 0;
             w.spawn = 0;
             w.event = w.upcoming;
@@ -148,7 +149,7 @@ void Game::advanceWave() {
         w.elapsed -= 20;
         ++w.level;
         record().wave = std::max(record().wave, w.level);
-        if (w.level % 10 == 0) {
+        if (Boss::due(w.level)) {
             beginBoss();
             return;
         }
