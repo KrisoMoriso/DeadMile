@@ -142,18 +142,20 @@ void zombie(float x, float y, int type, float s, bool hit, float stride) {
     if (type == 1)
         part(0, 4, 10, 2, gold);
 }
-constexpr Color suits[] = {sky, 0xff794a, 0xca94ff, gold};
-constexpr const char *names[] = {"ICE", "EMBER", "VIOLET", "GOLD"};
-void hero(float x, float y, float pulse, int tier, int color) {
+void hero(float x, float y, float pulse, int tier, int color, int skin) {
+    const auto &suit = suits[color];
+    const auto &gun = weapons[skin];
     box(x, y + 12, 32, 10, ink);
     for (int k : {-1, 1}) {
         box(x + k * 7, y + 11, 8, 10, 0x101928);
-        box(x + k * 11, y, 9, 13, suits[color]);
+        box(x + k * 11, y, 9, 13, suit.base);
+        if (color)
+            box(x + k * 11, y - 3, 8, 2, suit.accent);
     }
     box(x, y, 23, 22, ink);
     box(x, y + 6, 21, 6, 0x247897);
     box(x, y + 5, 9, 3, gold);
-    Color trim = tier == 4 ? red : tier == 3 ? gold : sky;
+    Color trim = skin ? gun.accent : tier == 4 ? red : tier == 3 ? gold : sky;
     if (tier > 1) {
         box(x, y - 15, 10 + tier * 5, 10, ink);
         box(x, y - 16, 8 + tier * 5, 4, trim);
@@ -162,16 +164,24 @@ void hero(float x, float y, float pulse, int tier, int color) {
         float bx = x + (i - (tier - 1) * .5f) * 8;
         float tip = y - 24 - tier * 2 + std::abs(bx - x) * .35f;
         box(bx, (tip + y - 10) * .5f, 8, y - 10 - tip, ink);
-        box(bx, tip + 4, 4, 10, 0x597687);
+        box(bx, tip + 6, skin ? 6 : 4, skin ? 14 : 10, gun.base);
+        if (skin) {
+            box(bx - 2, tip + 6, 1, 7, gun.accent);
+            box(bx, tip + 10, 6, 2, trim);
+            if (skin == 1)
+                box(bx, tip + 6, 6, 2, white);
+        }
         box(bx, tip, 6, 4, trim);
         if (pulse > 0) {
             box(bx, tip - 5, 10, 4, gold);
             box(bx, tip - 5, 4, 11, white);
         }
     }
-    box(x, y - 5, 20, 17, color ? suits[color] : white);
+    box(x, y - 5, 20, 17, color ? suit.base : white);
     box(x, y - 7, 20, 7, 0x17425c);
-    box(x - 3, y - 8, 11, 3, suits[color]);
+    box(x - 3, y - 8, 11, 3, suit.accent);
+    if (color >= 4)
+        box(x, y - 13, 16, 2, suit.accent);
     box(x, y + 1, 4, 4, 0xff8741);
 }
 void gate(float x, float y, int id, Color c, bool hot) {
@@ -209,26 +219,68 @@ void coin(float x, float y) {
 }
 void menu(Game &g) {
     float m = g.center();
-    if (g.screen == Screen::Colors) {
-        text(180, m - 191, "SUIT COLORS", 3.2f, white);
-        label(180, m - 152, 2, gold, "%d COINS", g.wallet);
-        for (int i = 0; i < 4; i++) {
-            float y = m - 85 + i * 59;
-            box(180, y, 252, 48, panel);
-            if (i == g.color)
-                box(55, y, 4, 48, suits[i]);
-            hero(86, y + 6, 0, 1, i);
-            text(150, y, names[i], 1.7f, suits[i]);
-            if (g.owned & (1 << i))
-                text(250, y, i == g.color ? "EQUIPPED" : "EQUIP", 1.38f,
-                     i == g.color ? lime : white);
+    if (g.screen == Screen::Shop) {
+        const auto &item = g.catalog()[g.preview];
+        text(99, m - 239, "LOCKER", 3, white);
+        coin(240, m - 239);
+        label(288, m - 239, 1.8f, gold, "%d", g.wallet);
+        box(180, m - 181, 300, 78, 0x182b42);
+        // Enlarge the actual hero geometry for a preview of the selected combination.
+        int first = count;
+        hero(86, m - 171, 0, 3, g.weaponTab ? g.color : g.preview,
+             g.weaponTab ? g.preview : g.weaponSkin);
+        for (int i = first; i < count; ++i) {
+            auto &q = batch[i];
+            q.x = 86 + (q.x - 86) * 1.5f;
+            q.y = m - 171 + (q.y - m + 171) * 1.5f;
+            q.w *= 1.5f;
+            q.h *= 1.5f;
+        }
+        text(222, m - 193, item.name, 2.52f, item.accent);
+        text(222, m - 167, g.weaponTab ? "WEAPON SKIN" : "SUIT COLOR", 1.4f, muted);
+        for (int i = 0; i < 2; ++i) {
+            bool hot = i == int(g.weaponTab);
+            box(shopX(i), m - 113, 146, 38, hot ? sky : panel);
+            text(shopX(i), m - 113, i ? "WEAPONS" : "SUITS", 1.9f, hot ? ink : white);
+        }
+        for (int i = 0; i < int(g.catalog().size()); ++i) {
+            const auto &f = g.catalog()[i];
+            float x = shopX(i), y = m + shopY(i);
+            if (i == g.preview)
+                box(x, y, 148, 52, f.accent);
+            box(x, y, 144, 48, panel);
+            if (g.weaponTab) {
+                for (int k : {-1, 1}) {
+                    box(x - 48 + k * 6, y, 10, 30, ink);
+                    box(x - 48 + k * 6, y, 7, 26, f.base);
+                    box(x - 48 + k * 6, y - 11, 7, 5, f.accent);
+                    box(x - 48 + k * 6, y + 4, 7, 3, f.accent);
+                }
+                box(x - 48, y + 11, 26, 5, f.accent);
+            } else
+                hero(x - 48, y + 6, 0, 1, i, g.weaponSkin);
+            text(x + 17, y - 9, f.name, 1.64f, white);
+            if (g.unlocked(i))
+                text(x + 17, y + 10, i == g.equipped() ? "EQUIPPED" : "OWNED", 1.24f,
+                     i == g.equipped() ? lime : muted);
             else {
-                coin(218, y);
-                label(263, y, 1.58f, g.wallet >= prices[i] ? gold : muted, "%d", prices[i]);
+                coin(x - 1, y + 10);
+                label(x + 30, y + 10, 1.5f, gold, "%d", f.price);
             }
         }
-        text(180, m + 128, "TAP TO BUY OR EQUIP", 1.36f, muted);
-        button(m + 166, "BACK", true);
+        if (g.preview == g.equipped())
+            button(m + 177, "EQUIPPED");
+        else if (g.unlocked(g.preview))
+            button(m + 177, "EQUIP", true);
+        else {
+            bool afford = g.wallet >= item.price;
+            box(180, m + 177, 252, 46, afford ? lime : panel);
+            if (afford)
+                label(180, m + 177, 1.78f, ink, "BUY + EQUIP  %d", item.price);
+            else
+                label(180, m + 177, 1.76f, muted, "NEED %d MORE", item.price - g.wallet);
+        }
+        button(m + 234, "BACK");
         return;
     }
     if (g.screen == Screen::Settings) {
@@ -277,7 +329,7 @@ void menu(Game &g) {
         button(m + 169, "UPGRADE LANE");
         box(115, m + 226, 122, 46, panel);
         box(245, m + 226, 122, 46, panel);
-        text(115, m + 217, "COLORS", 1.55f, suits[g.color]);
+        text(115, m + 217, "LOCKER", 1.55f, suits[g.color].accent);
         coin(87, m + 235);
         label(130, m + 235, 1.45f, gold, "%d", g.wallet);
         text(245, m + 226, "SETTINGS", 1.85f, white);
@@ -449,7 +501,10 @@ void battle(Game &g, float fraction) {
     }
     for (auto &b : g.bullets) {
         float x = b.x - b.vx * dt, y = b.y - b.vy * dt;
-        box(x, y + 4, 4, 14, g.gun.pierce ? sky : gold);
+        box(x, y + 4, 4, 14,
+            g.weaponSkin   ? weapons[g.weaponSkin].accent
+            : g.gun.pierce ? sky
+                           : gold);
         box(x, y, 2, 9, white);
     }
     if (g.effects)
@@ -485,7 +540,7 @@ void battle(Game &g, float fraction) {
     }
     if (g.immune > 0)
         box(player, g.line(), 37, 37, red, 140);
-    hero(player, g.line(), g.cool + 0.032f - 1 / g.gun.rate, g.gun.tier(), g.color);
+    hero(player, g.line(), g.cool + 0.032f - 1 / g.gun.rate, g.gun.tier(), g.color, g.weaponSkin);
     offset = 0;
     scaleY = 1;
     shiftY = 0;

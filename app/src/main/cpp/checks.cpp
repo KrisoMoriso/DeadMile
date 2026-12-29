@@ -179,7 +179,7 @@ static void progressionChecks() {
             if (i < 5)
                 assert(g.wallet == balance);
         }
-        int reward = 5 * (d + 1);
+        int reward = 1 + 2 * d;
         assert(!g.chest.hits && g.wallet == balance + reward && g.record().coins == reward);
         assert(g.score == 0 && g.runCoins == reward);
         g.tap(330, 40);
@@ -194,16 +194,58 @@ static void progressionChecks() {
             g.dropCoins();
         assert(!g.chest.hits && !g.runCoins && g.wallet == balance + reward);
     }
-    assert(g.wallet == 30);
-    g.chooseColor(2);
-    assert(g.color == 0 && g.wallet == 30);
-    g.chooseColor(1);
-    assert(g.color == 1 && g.wallet == 0);
-    g.chooseColor(0);
-    g.chooseColor(1);
-    assert(g.color == 1 && g.wallet == 0 && g.records[4].coins == 15);
+    assert(g.wallet == 9);
+    g.screen = Screen::Home;
+    auto tap = [&](float x, float y) { g.tap(x, g.center() + y); };
+    tap(115, 226);
+    assert(g.screen == Screen::Shop);
+    tap(shopX(1), shopY(1));
+    tap(180, 177);
+    assert(g.color == 0 && g.wallet == 9);
+    tap(shopX(4), shopY(4));
+    assert(g.wallet == 9 && g.color == 0);
+    g.wallet = 90;
+    tap(180, 177);
+    assert(g.color == 4 && g.wallet == 0);
+    tap(257, -113);
+    assert(g.weaponTab && !g.unlocked(4));
+    g.wallet = 90;
+    tap(shopX(1), shopY(1));
+    tap(180, 177);
+    assert(g.weaponSkin == 1 && g.color == 4 && g.wallet == 0);
+    for (int tab : {0, 1}) {
+        tap(shopX(tab), -113);
+        int equipped = g.equipped();
+        for (int i : {0, equipped}) {
+            tap(shopX(i), shopY(i));
+            tap(180, 177);
+            assert(g.equipped() == i && g.wallet == 0);
+        }
+    }
+    tap(180, 234);
+    assert(g.screen == Screen::Home && g.records[4].coins == 5);
+    g.start();
+    assert(g.weaponSkin == 1 && g.color == 4 && g.damage() == 10 && g.shotCount() == 1);
+}
+static void priceChecks() {
+    Game g;
+    for (bool weaponsTab : {false, true}) {
+        g.weaponTab = weaponsTab;
+        for (int i = 1; i < int(g.catalog().size()); ++i) {
+            int price = g.catalog()[i].price;
+            assert(price >= 30 * chestRewards[1] && price <= 300 * chestRewards[1]);
+            g.preview = i;
+            g.wallet = price - 1;
+            g.equipPreview();
+            assert(!g.unlocked(i) && g.wallet == price - 1);
+            ++g.wallet;
+            g.equipPreview();
+            assert(g.equipped() == i && g.unlocked(i) && !g.wallet);
+        }
+    }
 }
 int main() {
+    priceChecks();
     progressionChecks();
     Game settings;
     settings.screen = Screen::Settings;

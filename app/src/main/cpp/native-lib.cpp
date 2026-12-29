@@ -28,9 +28,10 @@ void measure(Clock::time_point start, Clock::time_point split, double dt) {
 #endif
 } // namespace
 #define JNI(name) Java_me_krisomoriso_zombies_MainActivity_##name
-// Java stores six (score, wave, run coins) triples followed by four profile fields.
+// Java stores six (score, wave, run coins) triples followed by six profile fields.
+constexpr int profileSize = 24;
 extern "C" JNIEXPORT void JNICALL JNI(snapshot)(JNIEnv *env, jclass, jintArray data) {
-    jint values[22];
+    jint values[profileSize];
     int i = 0;
     for (const auto &r : game.records) {
         values[i++] = r.score;
@@ -41,18 +42,22 @@ extern "C" JNIEXPORT void JNICALL JNI(snapshot)(JNIEnv *env, jclass, jintArray d
     values[19] = game.owned;
     values[20] = game.color;
     values[21] = game.difficulty;
-    env->SetIntArrayRegion(data, 0, 22, values);
+    values[22] = game.ownedWeapons;
+    values[23] = game.weaponSkin;
+    env->SetIntArrayRegion(data, 0, profileSize, values);
 }
 extern "C" JNIEXPORT void JNICALL JNI(create)(JNIEnv *env, jclass, jintArray data, jint options) {
     initGraphics();
-    jint values[22];
-    env->GetIntArrayRegion(data, 0, 22, values);
+    jint values[profileSize];
+    env->GetIntArrayRegion(data, 0, profileSize, values);
     for (int i = 0; i < 6; ++i)
         game.records[i] = {values[3 * i], values[3 * i + 1], values[3 * i + 2]};
     game.wallet = values[18];
     game.owned = values[19] | 1;
-    game.color = std::clamp(values[20], 0, 3);
+    game.color = std::clamp(values[20], 0, int(suits.size()) - 1);
     game.difficulty = std::clamp(values[21], 0, 2);
+    game.ownedWeapons = values[22] | 1;
+    game.weaponSkin = std::clamp(values[23], 0, int(weapons.size()) - 1);
     game.sound = options & 1;
     game.effects = options & 2;
     game.fps = options & 64 ? 120 : options & 4 ? 30 : 60;

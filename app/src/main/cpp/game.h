@@ -5,7 +5,7 @@
 
 namespace mile {
 constexpr float step = 1.f / 60;
-enum class Screen { Home, Play, Pause, Lost, Settings, Colors };
+enum class Screen { Home, Play, Pause, Lost, Settings, Shop };
 enum Cue { Shot = 1, Kill = 2, Hurt = 4, Upgrade = 8, Boom = 16 };
 template <class T, int N> struct Pool {
     std::array<T, N> data;
@@ -91,7 +91,31 @@ struct CoinCrate {
     int hits = 0, reward = 0;
 };
 inline constexpr const char *difficulties[] = {"EASY", "NORMAL", "HARD"};
-inline constexpr int prices[] = {0, 30, 75, 150};
+struct Finish {
+    const char *name;
+    int price;
+    unsigned base, accent;
+};
+// Indices are saved as ownership bits. Keep the original four suits in order.
+inline constexpr std::array<Finish, 8> suits{{{"ICE", 0, 0x55e6ef, 0x55e6ef},
+                                              {"EMBER", 225, 0xff794a, 0xffb673},
+                                              {"VIOLET", 450, 0xca94ff, 0xf0ceff},
+                                              {"GOLD", 900, 0xffc457, 0xffef99},
+                                              {"NAVY", 90, 0x17356a, 0x84baff},
+                                              {"MINT", 150, 0x26bb91, 0x91ffdb},
+                                              {"ROSE", 330, 0xf45692, 0xffbbd6},
+                                              {"ONYX", 660, 0x252632, 0xdedff5}}};
+inline constexpr std::array<Finish, 8> weapons{{{"STEEL", 0, 0x597687, 0x9dbace},
+                                                {"ADMIRAL", 90, 0x17356a, 0xffd883},
+                                                {"PLASMA", 150, 0x7137bd, 0xef94ff},
+                                                {"FROST", 225, 0x3886c7, 0xa7fbff},
+                                                {"VIPER", 330, 0x176846, 0xb7ff53},
+                                                {"FLARE", 450, 0xa82b21, 0xff8e43},
+                                                {"CHROME", 660, 0x98b5c8, 0xe8ffff},
+                                                {"ECLIPSE", 900, 0x272239, 0xff5798}}};
+inline constexpr int chestRewards[] = {1, 3, 5};
+inline constexpr float shopX(int index) { return 103 + 154 * (index % 2); }
+inline constexpr float shopY(int index) { return -57 + 57 * (index / 2); }
 struct Game {
     bool laneMode = false;
     int difficulty = 0, wallet = 0, owned = 1, color = 0, runCoins = 0;
@@ -100,7 +124,13 @@ struct Game {
     const Record &record() const { return records[2 * difficulty + laneMode]; }
     CoinCrate chest;
     void dropCoins();
-    void chooseColor(int index);
+    int ownedWeapons = 1, weaponSkin = 0;
+    bool weaponTab = false;
+    int preview = 0;
+    const auto &catalog() const { return weaponTab ? weapons : suits; }
+    int equipped() const { return weaponTab ? weaponSkin : color; }
+    bool unlocked(int i) const { return (weaponTab ? ownedWeapons : owned) & (1 << i); }
+    void equipPreview();
     UpgradeLane lane;
     Ambush ambush;
     float laneY() const { return 210 + (line() - 360) * .38f; }

@@ -18,13 +18,26 @@ Both modes use 20-second waves. Choose a difficulty on the main menu. Each mode 
 
 | Difficulty | Enemy behavior | Coins per chest |
 | --- | --- | --- |
-| Easy | Original v1.1 combat tuning | 5 |
-| Normal | Faster packs, earlier pursuit and more health per wave | 10 |
-| Hard | Fastest packs, longest pursuit and steepest health growth | 15 |
+| Easy | Original v1.1 combat tuning | 1 |
+| Normal | Faster packs, earlier pursuit and more health per wave | 3 |
+| Hard | Fastest packs, longest pursuit and steepest health growth | 5 |
 
 A gold coin chest travels down the road once per wave. Land six projectiles before it passes to bank the reward. The six lights show how many hits remain. The counter beside the pause button tracks this run. Your wallet carries over between runs, modes and difficulties.
 
-Open **Colors** to buy and equip Ember (30), Violet (75) or Gold (150). Ice is free. Suit colors are cosmetic. Spending coins leaves your records intact.
+Open **Locker** and select **Suits** or **Weapons**. Tap an item to preview it with your other equipped piece. **Buy + Equip** spends coins once. Switching between owned items is free. Cosmetics change the appearance of the survivor, weapon and tracers without changing combat stats. Previous purchases, wallet balances and coin records carry over.
+
+Each item is priced separately. Crate counts assume Normal difficulty and a starting balance of zero.
+
+| Suit | Weapon skin | Coins each | Normal crates each |
+| --- | --- | ---: | ---: |
+| Ice | Steel | Free | 0 |
+| Navy | Admiral | 90 | 30 |
+| Mint | Plasma | 150 | 50 |
+| Ember | Frost | 225 | 75 |
+| Rose | Viper | 330 | 110 |
+| Violet | Flare | 450 | 150 |
+| Onyx | Chrome | 660 | 220 |
+| Gold | Eclipse | 900 | 300 |
 
 | Mode | How to upgrade | Trade-off |
 | --- | --- | --- |

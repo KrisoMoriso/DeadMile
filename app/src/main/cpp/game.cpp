@@ -59,7 +59,9 @@ void Game::tap(float px, float py) {
             laneMode = button(169);
             start();
         } else if (button(226) && px < 180) {
-            screen = Screen::Colors;
+            screen = Screen::Shop;
+            weaponTab = false;
+            preview = color;
         } else if (button(226)) {
             previous = screen;
             screen = Screen::Settings;
@@ -78,11 +80,17 @@ void Game::tap(float px, float py) {
         } else if (button(183))
             screen = Screen::Home;
         break;
-    case Screen::Colors:
-        for (int i = 0; i < 4; i++)
-            if (button(-85 + i * 59))
-                chooseColor(i);
-        if (button(166))
+    case Screen::Shop:
+        if (std::abs(y + 113) < 21 && std::abs(px - 180) < 151) {
+            weaponTab = px >= 180;
+            preview = equipped();
+        }
+        for (int i = 0; i < int(catalog().size()); ++i)
+            if (std::abs(px - shopX(i)) < 74 && std::abs(y - shopY(i)) < 26)
+                preview = i;
+        if (button(177))
+            equipPreview();
+        if (button(234))
             screen = Screen::Home;
         break;
     case Screen::Settings:
@@ -97,14 +105,15 @@ void Game::tap(float px, float py) {
         break;
     }
 }
-void Game::chooseColor(int index) {
-    if (!(owned & (1 << index))) {
-        if (wallet < prices[index])
+void Game::equipPreview() {
+    if (!unlocked(preview)) {
+        int price = catalog()[preview].price;
+        if (wallet < price)
             return;
-        wallet -= prices[index];
-        owned |= 1 << index;
+        wallet -= price;
+        (weaponTab ? ownedWeapons : owned) |= 1 << preview;
     }
-    color = index;
+    (weaponTab ? weaponSkin : color) = preview;
 }
 bool Weapon::available(int i) const {
     switch (i) {
@@ -354,7 +363,7 @@ void Game::dropCoins() {
         c.x = route[(waves.level - 1) % 4];
         c.y = 55;
         c.hits = CoinCrate::required;
-        c.reward = 5 * (difficulty + 1);
+        c.reward = chestRewards[difficulty];
         c.delay = 20;
     }
     c.y += (line() - 55) * step / 6;

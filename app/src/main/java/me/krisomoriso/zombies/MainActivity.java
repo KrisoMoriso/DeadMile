@@ -88,7 +88,7 @@ public final class MainActivity extends Activity {
             "best", "bestWave", "coinsBest", "laneBest", "laneWave", "laneCoinsBest",
             "normalBest", "normalWave", "normalCoins", "normalLaneBest", "normalLaneWave", "normalLaneCoins",
             "hardBest", "hardWave", "hardCoins", "hardLaneBest", "hardLaneWave", "hardLaneCoins",
-            "wallet", "owned", "color", "difficulty"
+            "wallet", "owned", "color", "difficulty", "ownedWeapons", "weaponSkin"
         };
         final int[] profile = new int[keys.length];
         int w, h, input, options = prefs.getInt("options", 3);
