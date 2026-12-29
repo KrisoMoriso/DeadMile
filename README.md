@@ -49,7 +49,23 @@ Drag anywhere to steer. A purple helmet marks a heavy, orange runners move quick
 - **Split** adds a projectile at the cost of 15% damage. At three permanent shots, Split stops appearing.
 - **Classic crates** add two shots (cyan) or double damage (gold) for six seconds. Cyan shots stack on top of permanent shots for up to five per volley. The SHOTS meter shows permanent shots in green and temporary shots in cyan.
 - **Lane targets** start at 15 hits. Each projectile contributes one hit regardless of damage or penetration. When a new target becomes active, its price locks at `ceil(volleys per second × projectiles per volley × (2.5 + 0.4 × completed waves))`. This keeps faster weapons from clearing the entire queue in seconds.
-- **Weapon tiers** change the gun model every three weapon upgrades up to Mk 4. Medkits do not advance the tier.
+- **Weapon tiers** change the gun model at 3, 10 and 40 weapon upgrades. The Mk tile shows your progress. Medkits do not count.
+
+### Weapon evolutions
+
+At **Mk 3** and **Mk 4**, play pauses while you choose one of two abilities. Each run offers four distinct cards across the two milestones. Your picks stack for the rest of that run in either mode. The pause screen lists your current build.
+
+| Evolution | Effect |
+| --- | --- |
+| Incendiary | Burns a surviving target for four quarter-damage ticks over one second. Repeated hits do not stack burns. |
+| Electric | Each direct hit has a 25% chance to arc to up to two nearby enemies for half damage each. |
+| Explosive | Every tenth volley carries one round that explodes on first enemy contact. |
+| Cryo | Slows ground movement by 45% for 1.5 seconds. Leapers keep their jump timing. |
+| Ricochet | After its last hit, a round can bank off a road edge and hit one more enemy for half damage. Shields absorb it. |
+| Railgun | Every eighteenth volley adds a straight beam dealing triple damage through the crowd up to the first shield. |
+| Critical | Each round has a one-in-eight chance to deal triple damage, shown in red with effects enabled. |
+
+Primary fire stays straight ahead. Evolution effects cannot farm extra hits on crates or Lane targets. The volley counter starts over when you choose a card.
 
 Tap the top-right pause button to reach settings. Sound, effects and the frame cap are saved locally. Returning from the background pauses play. An unfinished run ends if the process exits.
 

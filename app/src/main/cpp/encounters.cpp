@@ -278,11 +278,14 @@ void Game::moveEnemies() {
                        z.y + z.r + 6 + roadSpeed * step >= prop.y;
         z.healed -= step;
         z.flash -= step;
+        const float stride = z.chill ? step * .55f : step;
+        if (z.chill)
+            --z.chill;
         if ((z.stun -= step) > 0)
             continue;
         if (blocked) {
             // Carry the stopped pack with the pavement through the player's vault.
-            z.y = std::min(z.y + z.speed * step, prop.y - z.r - 6);
+            z.y = std::min(z.y + z.speed * stride, prop.y - z.r - 6);
             continue;
         }
         if (z.type == Leaper && z.ability >= 0 && z.y >= line() - 205 && z.y >= 100) {
@@ -300,15 +303,15 @@ void Game::moveEnemies() {
                 z.ability = -1;
         } else if (z.entryX != 0) {
             float delta = z.entryX - z.x;
-            z.x += std::clamp(delta, -105 * step, 105 * step);
-            if (std::abs(delta) <= 105 * step)
+            z.x += std::clamp(delta, -105 * stride, 105 * stride);
+            if (std::abs(delta) <= 105 * stride)
                 z.entryX = 0;
-            z.y += 39 * step;
+            z.y += 39 * stride;
         } else
-            z.y += z.speed * step;
+            z.y += z.speed * stride;
         float dx = x - z.x, dy = line() - z.y;
         if (z.type != Leaper && dy < (laneMode ? 210 : 134) + 16 * difficulty && dy > 0)
-            z.x += std::clamp(dx, -60.f, 60.f) * step * .72f;
+            z.x += std::clamp(dx, -60.f, 60.f) * stride * .72f;
         if (dx * dx + dy * dy < (z.r + 12) * (z.r + 12)) {
             hurt(z.type == Heavy ? 30 : z.type == Small ? 8 : 15);
             enemies.erase(i);

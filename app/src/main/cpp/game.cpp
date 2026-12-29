@@ -8,7 +8,9 @@ static uint32_t next(uint32_t &s) {
     s ^= s << 5;
     return s;
 }
-int Game::random(int n) { return next(seed) % n; }
+int Game::random(int n) {
+    return next(seed) % n;
+}
 
 void Game::start() {
     x = target = 180;
@@ -20,6 +22,8 @@ void Game::start() {
     selected = -1;
     record().wave = std::max(record().wave, 1);
     gun = {};
+    mods = {};
+    traces.count = 0;
     crate = {};
     chests = {};
     chestDelay = 5.5f;
@@ -54,6 +58,15 @@ void Game::tap(float px, float py) {
     }
 #endif
     switch (screen) {
+    case Screen::Evolve:
+        for (int i = 0; i < 2; ++i)
+            if (std::abs(px - 180) < 152 && std::abs(y - cardY(i)) < 60) {
+                mods.choose(i);
+                cues |= Upgrade;
+                screen = Screen::Play;
+                break;
+            }
+        break;
     case Screen::Play:
         if (px > 304 && py < 76)
             screen = Screen::Pause;
@@ -77,7 +90,7 @@ void Game::tap(float px, float py) {
     case Screen::Pause:
         if (button(65)) {
             if (screen == Screen::Pause)
-                screen = Screen::Play;
+                screen = gun.tier() > mods.taken + 2 ? Screen::Evolve : Screen::Play;
             else
                 start();
         } else if (button(124)) {
@@ -299,11 +312,23 @@ void Game::fire() {
     }
     cool += 1 / gun.rate;
     cues |= Shot;
+    ++mods.volleys;
+    mods.beam = mods.has(Railgun) && mods.volleys % 18 == 0;
     for (int i = 0; i < shotCount(); i++) {
         float lane = i - (shotCount() - 1) * .5f;
         float slope = lane * Weapon::spreadStep;
         float vy = gun.speed / std::sqrt(1 + slope * slope);
-        bullets.add({x + lane * 3, line() - 9, vy * slope, -vy, damage(), gun.pierce + 1, {}});
+        bool crit = mods.has(Critical) && random(8) == 0;
+        bool blast = mods.has(Explosive) && mods.volleys % 10 == 0 && i == shotCount() / 2;
+        bullets.add({x + lane * 3,
+                     line() - 9,
+                     vy * slope,
+                     -vy,
+                     damage() * (crit ? 3 : 1),
+                     gun.pierce + 1,
+                     {},
+                     crit,
+                     blast});
     }
 }
 void Game::burst(float px, float py, int n, unsigned color) {
@@ -371,11 +396,58 @@ void Game::collide() {
         } else
             burst(z.x, z.y, 3, 0xffcb58);
     };
+    if (mods.has(Fire))
+        for (int i = 0; i < enemies.count; ++i) {
+            auto &z = enemies[i];
+            if (z.hp > 0 && z.burn && --z.burn % 15 == 0)
+                damageTarget(i, z.burnDamage);
+        }
+    if (mods.beam) {
+        mods.beam = false;
+        float stop = 68;
+        for (auto &z : enemies)
+            if (z.hp > 0 && z.type == Shield && z.y < line() &&
+                std::abs(z.x - x) <= shieldHalfWidth + 4)
+                stop = std::max(stop, z.y);
+        for (int i = 0; i < enemies.count; ++i) {
+            auto &z = enemies[i];
+            if (z.hp > 0 && z.y >= stop && z.y < line() &&
+                std::abs(z.x - x) <= (z.type == Shield ? shieldHalfWidth : z.r) + 4)
+                damageTarget(i, damage() * 3);
+        }
+        if (effects)
+            traces.add({x, line() - 16, x, stop, .14f, true});
+    }
+    // Secondary effects never trigger another weapon effect or grant crate/Lane hits.
+    auto arc = [&](int source, int amount) {
+        int first = source;
+        for (int hop = 0; hop < 2; ++hop) {
+            auto &from = enemies[source];
+            int best = -1;
+            float distance = 64 * 64;
+            nearby(from.x, from.y, 64, [&](int j) {
+                auto &z = enemies[j];
+                float dx = z.x - from.x, dy = z.y - from.y;
+                float d = dx * dx + dy * dy;
+                if (j != source && j != first && z.y >= 68 && d < distance) {
+                    best = j;
+                    distance = d;
+                }
+            });
+            if (best < 0)
+                break;
+            auto &to = enemies[best];
+            if (effects)
+                traces.add({from.x, from.y, to.x, to.y, .11f, false});
+            damageTarget(best, amount);
+            source = best;
+        }
+    };
     for (int i = bullets.count - 1; i >= 0; --i) {
         auto &b = bullets[i];
         float dx = b.vx * step, dy = b.vy * step;
         float inv = 1 / (dx * dx + dy * dy);
-        if (laneMode && b.y >= laneY() + 22 && b.y + dy < laneY() + 22 &&
+        if (!b.ricochet() && laneMode && b.y >= laneY() + 22 && b.y + dy < laneY() + 22 &&
             std::abs(b.x + dx * ((laneY() + 22 - b.y) / dy) - lane.x) <= lane.halfWidth) {
             hitLane();
             bullets.erase(i);
@@ -386,42 +458,45 @@ void Game::collide() {
             float t = std::clamp((u * dx + v * dy) * inv, 0.f, 1.f);
             return std::abs(u - t * dx) < width && std::abs(v - t * dy) < height;
         };
-        bool hitChest = false;
-        for (auto &chest : chests) {
-            if (!chest.hits || chest.y >= line() || !hitsBox(chest.x, chest.y, 20, 20))
+        if (!b.ricochet()) {
+            bool hitChest = false;
+            for (auto &chest : chests) {
+                if (!chest.hits || chest.y >= line() || !hitsBox(chest.x, chest.y, 20, 20))
+                    continue;
+                chest.flash = .08f;
+                burst(chest.x, chest.y, 4, 0xffc457);
+                if (!--chest.hits) {
+                    bank(chest.reward);
+                    chest.rewardTime = 1.2f;
+                    burst(chest.x, chest.y, 24, 0xffdc64);
+                }
+                hitChest = true;
+                break;
+            }
+            if (hitChest) {
+                bullets.erase(i);
                 continue;
-            chest.flash = .08f;
-            burst(chest.x, chest.y, 4, 0xffc457);
-            if (!--chest.hits) {
-                bank(chest.reward);
-                chest.rewardTime = 1.2f;
-                burst(chest.x, chest.y, 24, 0xffdc64);
             }
-            hitChest = true;
-            break;
-        }
-        if (hitChest) {
-            bullets.erase(i);
-            continue;
-        }
-        if (crate.hits && crate.y < line() && hitsBox(crate.x, crate.y, 17, 17)) {
-            crate.flash = .08f;
-            burst(crate.x, crate.y, 6, 0xffc457);
-            if (--crate.hits == 0) {
-                crate.boost = 6;
-                cues |= Upgrade;
-                burst(crate.x, crate.y, 20, 0x55edff);
+            if (crate.hits && crate.y < line() && hitsBox(crate.x, crate.y, 17, 17)) {
+                crate.flash = .08f;
+                burst(crate.x, crate.y, 6, 0xffc457);
+                if (--crate.hits == 0) {
+                    crate.boost = 6;
+                    cues |= Upgrade;
+                    burst(crate.x, crate.y, 20, 0x55edff);
+                }
+                bullets.erase(i);
+                continue;
             }
-            bullets.erase(i);
-            continue;
+            if (prop.shootable() && prop.y < line() && hitsBox(prop.x, prop.y, prop.width(), 15)) {
+                prop.flash = .09f;
+                broken = --prop.hits == 0;
+                burst(prop.x, prop.y, 5, 0xffcb58);
+                bullets.erase(i);
+                continue;
+            }
         }
-        if (prop.shootable() && prop.y < line() && hitsBox(prop.x, prop.y, prop.width(), 15)) {
-            prop.flash = .09f;
-            broken = --prop.hits == 0;
-            burst(prop.x, prop.y, 5, 0xffcb58);
-            bullets.erase(i);
-            continue;
-        }
+        bool deflect = false;
         int cx = cell(b.x + dx * .5f, cols), cy = cell(b.y + dy * .5f, rows);
         for (int row = std::max(0, cy - 1); row <= std::min(rows - 1, cy + 1) && b.hits; row++)
             for (int col = std::max(0, cx - 1); col <= std::min(cols - 1, cx + 1) && b.hits; col++)
@@ -443,14 +518,48 @@ void Game::collide() {
                         continue;
                     b.ids[--b.hits] = target.id;
                     if (effects)
-                        numbers.add({target.x, target.y - 13, .45f, b.damage});
+                        numbers.add({target.x, target.y - 13, .45f, b.damage, b.critical});
                     damageTarget(victim, b.damage);
+                    if (b.kind == Round::Primary && mods.active) {
+                        if (mods.has(Fire) && target.hp > 0) {
+                            if (!target.burn)
+                                target.burn = 60;
+                            target.burnDamage = std::max(1, b.damage / 4);
+                        }
+                        if (mods.has(Cryo))
+                            target.chill = 90;
+                        if (mods.has(Electric) && random(4) == 0)
+                            arc(victim, std::max(1, b.damage / 2));
+                        if (b.explosive) {
+                            b.explosive = false;
+                            nearby(target.x, target.y, 64,
+                                   [&](int k) { damageTarget(k, b.damage); });
+                            if (effects)
+                                rings.add({target.x, target.y, .24f, 64, 0xff7848});
+                            cues |= Boom;
+                        }
+                        deflect = mods.has(Ricochet) && !b.hits && target.type != Shield;
+                    }
                     // Even a lethal shot stops at the plate, including redirected hits.
                     if (target.type == Shield)
                         b.hits = 0;
                 }
         b.x += dx;
         b.y += dy;
+        if (deflect) {
+            // Reuse the spent round, retaining its hit history to avoid hitting twice.
+            b.kind = Round::Deflected;
+            b.hits = 1;
+            b.vx = b.x < 180 ? -410 : 410;
+            b.vy = -320;
+            b.damage = std::max(1, b.damage / 2);
+            b.critical = false;
+        }
+        if (b.kind == Round::Deflected && (b.x < 24 || b.x > 336)) {
+            b.kind = Round::Reflected;
+            b.x = std::clamp(b.x, 24.f, 336.f);
+            b.vx = -b.vx;
+        }
         if (!b.hits || b.y < 0 || b.y > height || b.x < 0 || b.x > 360)
             bullets.erase(i);
     }
@@ -466,7 +575,10 @@ void Game::collide() {
                              440 * std::sin(angle),
                              scaledHealth(20),
                              2,
-                             {}});
+                             {},
+                             false,
+                             false,
+                             Round::AmmoBox});
             }
             cues |= Shot;
         } else {
@@ -495,6 +607,9 @@ void Game::update() {
     if (screen != Screen::Play)
         return;
     time += step;
+    for (int i = traces.count - 1; i >= 0; --i)
+        if (!effects || (traces[i].life -= step) <= 0)
+            traces.erase(i);
     immune -= step;
     bonus -= step;
     shake = std::max(0.f, shake - step);
@@ -534,5 +649,12 @@ void Game::update() {
     } else
         sparks.count = numbers.count = 0;
     record().score = std::max(record().score, score);
+    if (screen == Screen::Play && gun.tier() > mods.taken + 2) {
+        // Draw without replacement. Chosen abilities occupy the front of the deck.
+        int first = mods.taken * 2;
+        for (int i = first; i < first + 2; ++i)
+            std::swap(mods.deck[i], mods.deck[i + random(EvolutionCount - i)]);
+        screen = Screen::Evolve;
+    }
 }
 } // namespace mile

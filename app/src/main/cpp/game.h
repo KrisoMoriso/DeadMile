@@ -5,7 +5,7 @@
 
 namespace mile {
 constexpr float step = 1.f / 60;
-enum class Screen { Home, Play, Pause, Lost, Settings, Shop };
+enum class Screen { Home, Play, Pause, Lost, Settings, Shop, Evolve };
 enum Cue { Shot = 1, Kill = 2, Hurt = 4, Upgrade = 8, Boom = 16 };
 template <class T, int N> struct Pool {
     std::array<T, N> data;
@@ -50,14 +50,43 @@ struct Zombie {
     float previousX = x, previousY = y;
     float stun = 0, ability = 0, aim = 0, healed = 0;
     int guard = -1;
+    int burnDamage = 0;
+    uint8_t burn = 0, chill = 0;
 };
 struct Puddle {
     float x, y, grace = .35f;
 };
+enum Evolution { Fire, Electric, Explosive, Cryo, Ricochet, Railgun, Critical, EvolutionCount };
+struct Evolutions {
+    std::array<Evolution, EvolutionCount> deck{Fire,     Electric, Explosive, Cryo,
+                                               Ricochet, Railgun,  Critical};
+    int taken = 0, volleys = 0;
+    unsigned active = 0;
+    bool beam = false;
+    Evolution offer(int i) const { return deck[2 * taken + i]; }
+    bool has(Evolution e) const { return active & (1u << e); }
+    void choose(int i) {
+        active |= 1u << offer(i);
+        std::swap(deck[taken], deck[2 * taken + i]);
+        ++taken;
+        volleys = 0;
+    }
+};
+inline constexpr float cardY(int i) {
+    return i ? 98 : -39;
+}
+struct Trace {
+    float x, y, endX, endY, life;
+    bool beam;
+};
+enum class Round : uint8_t { Primary, Deflected, Reflected, AmmoBox };
 struct Bullet {
     float x, y, vx, vy;
     int damage, hits;
     std::array<int, 7> ids;
+    bool critical = false, explosive = false;
+    Round kind = Round::Primary;
+    bool ricochet() const { return kind == Round::Deflected || kind == Round::Reflected; }
 };
 struct Spark {
     float x, y, vx, vy, life;
@@ -66,12 +95,17 @@ struct Spark {
 struct Number {
     float x, y, life;
     int value;
+    bool critical = false;
 };
 struct Weapon {
     static constexpr int maxPermanentShots = 3;
     static constexpr float spreadStep = .05f;
     int upgrades = 0;
-    int tier() const { return std::min(4, 1 + upgrades / 3); }
+    static constexpr int milestones[] = {0, 3, 10, 40};
+    int tier() const {
+        return int(std::upper_bound(std::begin(milestones), std::end(milestones), upgrades) -
+                   milestones);
+    }
     int damage = 10, pellets = 1, pierce = 0;
     float rate = 6, speed = 470;
     void apply(int choice);
@@ -148,8 +182,12 @@ inline constexpr std::array<Finish, 8> weapons{{{"STEEL", 0, 0x597687, 0x9dbace}
                                                 {"CHROME", 660, 0x98b5c8, 0xe8ffff},
                                                 {"ECLIPSE", 900, 0x272239, 0xff5798}}};
 inline constexpr int chestRewards[] = {1, 3, 5};
-inline constexpr float shopX(int index) { return 103 + 154 * (index % 2); }
-inline constexpr float shopY(int index) { return -57 + 57 * (index / 2); }
+inline constexpr float shopX(int index) {
+    return 103 + 154 * (index % 2);
+}
+inline constexpr float shopY(int index) {
+    return -57 + 57 * (index / 2);
+}
 struct Game {
     bool laneMode = false;
     int difficulty = 0, wallet = 0, owned = 1, color = 0, runCoins = 0;
@@ -193,6 +231,8 @@ struct Game {
     float nextX() const { return x + (target - x) * .42f; }
     uint32_t seed = 1234567, fxSeed = 657;
     Weapon gun;
+    Evolutions mods;
+    Pool<Trace, 24> traces;
     Crate crate;
     Pool<Blast, 32> rings;
     int streak = 0;

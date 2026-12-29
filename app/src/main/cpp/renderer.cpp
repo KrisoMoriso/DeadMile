@@ -298,8 +298,76 @@ void coin(float x, float y) {
     box(x, y, 3, 8, 0xa55b20);
     box(x - 3, y - 4, 3, 2, white);
 }
+struct Card {
+    const char *name, *line1, *line2;
+    Color color;
+    uint8_t icon[9];
+};
+constexpr Card cards[EvolutionCount] = {
+    {"INCENDIARY",
+     "BURN FOR 1 SECOND",
+     "4 TICKS OF 25% DAMAGE",
+     0xff904d,
+     {8, 12, 14, 46, 127, 119, 99, 54, 28}},
+    {"ELECTRIC",
+     "25% CHANCE TO ARC",
+     "2 JUMPS AT HALF DAMAGE",
+     0xc298ff,
+     {6, 12, 24, 62, 127, 12, 24, 48, 32}},
+    {"EXPLOSIVE",
+     "EVERY 10TH VOLLEY",
+     "ONE ROUND BLASTS THE PACK",
+     gold,
+     {8, 73, 42, 28, 119, 28, 42, 73, 8}},
+    {"CRYO", "SLOW MOVEMENT BY 45%", "LASTS 1.5 SECONDS", sky, {8, 42, 73, 42, 28, 42, 73, 42, 8}},
+    {"RICOCHET",
+     "SPENT ROUNDS BOUNCE",
+     "ONE MORE HIT AT HALF DMG",
+     lime,
+     {71, 67, 69, 72, 80, 96, 80, 72, 68}},
+    {"RAILGUN",
+     "BEAM EVERY 18 VOLLEYS",
+     "3X DAMAGE UNTIL A SHIELD",
+     0x6daaff,
+     {8, 28, 8, 42, 42, 42, 8, 28, 62}},
+    {"CRITICAL", "1 IN 8 ROUNDS", "TRIPLE DAMAGE", red, {28, 34, 73, 8, 107, 8, 73, 34, 28}}};
+void emblem(float x, float y, const Card &card, float s) {
+    for (int row = 0; row < 9; ++row)
+        for (int col = 0; col < 7; ++col)
+            if (card.icon[row] & (64 >> col))
+                box(x + (col - 3) * s, y + (row - 4) * s, s + .1f, s + .1f, card.color);
+}
+void evolutionMenu(const Game &g) {
+    const float m = g.center();
+    road(g.height, g.roadOffset);
+    rect(0, 0, 360, g.height, ink, 205);
+    label(180, m - 191, 1.8f, gold, "MK %d   /   WAVE %d", g.gun.tier(), g.waves.level);
+    text(180, m - 154, "EVOLVE WEAPON", 3.42f, white, .28f);
+    text(180, m - 122, "PICK ONE FOR THIS RUN", 1.48f, muted);
+    for (int i = 0; i < 2; ++i) {
+        const auto &c = cards[g.mods.offer(i)];
+        float y = m + cardY(i);
+        box(180, y + 4, 304, 120, ink);
+        box(180, y, 304, 120, panel);
+        box(31, y, 6, 120, c.color);
+        box(72, y, 54, 76, ink);
+        emblem(72, y, c, 5);
+        text(211, y - 29, c.name, 2.52f, c.color, .25f);
+        text(211, y + 1, c.line1, 1.42f, white);
+        text(211, y + 21, c.line2, 1.42f, white);
+    }
+    if (g.mods.taken) {
+        auto &c = cards[g.mods.deck[0]];
+        label(180, m + 191, 1.55f, c.color, "EQUIPPED  /  %s", c.name);
+    } else
+        label(180, m + 191, 1.48f, muted, "NEXT CHOICE AT %d UPGRADES", Weapon::milestones[3]);
+}
 void menu(Game &g) {
     float m = g.center();
+    if (g.screen == Screen::Evolve) {
+        evolutionMenu(g);
+        return;
+    }
     if (g.screen == Screen::Shop) {
         const auto &item = g.catalog()[g.preview];
         text(99, m - 239, "LOCKER", 3, white);
@@ -427,6 +495,10 @@ void menu(Game &g) {
               g.runCoins, g.record().coins);
         button(m + 65, lost ? "RETRY" : "RESUME", true);
         button(m + 183, "MAIN MENU");
+        for (int i = 0; i < g.mods.taken; ++i) {
+            auto &c = cards[g.mods.deck[i]];
+            text(g.mods.taken == 1 ? 180 : 111 + i * 138, m + 228, c.name, 1.65f, c.color);
+        }
     }
     button(m + 124, "SETTINGS");
 }
@@ -527,8 +599,12 @@ void weaponPanel(const Game &g) {
         text(x, 64, title, 1.32f, highlight ? lime : 0xb5c9db);
         return highlight ? lime : white;
     };
-    tile(25, 38, "MK", false);
-    label(25, 81, 2.1f, gold, "%d", gun.tier());
+    box(25, 74, 38, 38, panel);
+    label(25, 65, 1.6f, gold, "MK%d", gun.tier());
+    if (gun.tier() < 4)
+        label(25, 82, 1.18f, white, "%d/%d", gun.upgrades, Weapon::milestones[gun.tier()]);
+    else
+        text(25, 82, "MAX", 1.35f, lime);
 
     Color dmg = tile(84, 74, "DMG", upgrade == 0 || upgrade == 5 || upgrade == 3);
     float size = g.damage() >= 1000000 ? 1.65f : g.damage() >= 100000 ? 1.9f : 2.1f;
@@ -648,6 +724,12 @@ void battle(Game &g, float fraction) {
         }
         auto z = position(enemy);
         zombie(z.x, z.y, z.type, z.r * .1f, z.flash > 0, ((int(g.time * 9) + z.id) & 1) ? 2 : -2);
+        if (z.chill)
+            box(z.x, z.y + z.r, 16, 3, sky);
+        if (z.burn) {
+            box(z.x - 4, z.y - 9, 5, 8, 0xff653b);
+            box(z.x, z.y - 11, 4, 6 + z.burn % 6, gold);
+        }
         if (z.healed > 0)
             text(z.x + 10, z.y - 12, "+", 1.7f, lime);
         if (z.guard >= 0)
@@ -665,11 +747,27 @@ void battle(Game &g, float fraction) {
         roadObject(g.prop, dt);
     for (auto &b : g.bullets) {
         float x = b.x - b.vx * dt, y = b.y - b.vy * dt;
-        box(x, y + 4, 4, 14,
-            g.weaponSkin   ? weapons[g.weaponSkin].accent
+        box(x, y + 4, b.explosive ? 8 : 4, 14,
+            b.explosive    ? 0xff843b
+            : b.critical   ? red
+            : b.ricochet() ? lime
+            : g.weaponSkin ? weapons[g.weaponSkin].accent
             : g.gun.pierce ? sky
                            : gold);
         box(x, y, 2, 9, white);
+    }
+    for (auto &t : g.traces) {
+        if (t.beam) {
+            float h = t.y - t.endY;
+            rect(t.x - 6, t.endY, 12, h, cards[Railgun].color, 160);
+            rect(t.x - 2, t.endY, 4, h, white);
+        } else {
+            for (int i = 0; i <= 16; ++i) {
+                float u = i / 16.f, jitter = (i % 8 < 4 ? i % 4 : 4 - i % 4) - 2;
+                box(t.x + (t.endX - t.x) * u + jitter, t.y + (t.endY - t.y) * u - jitter, 5, 5,
+                    cards[Electric].color);
+            }
+        }
     }
     if (g.effects)
         for (auto &ring : g.rings)
@@ -682,7 +780,8 @@ void battle(Game &g, float fraction) {
     for (auto &s : g.sparks)
         box(s.x - s.vx * dt, s.y - s.vy * dt, s.life * 15, s.life * 15, s.color);
     for (auto &n : g.numbers)
-        label(n.x, n.y + dt * 54, 1.3f, white, "%d", n.value);
+        label(n.x, n.y + dt * 54, n.critical ? 1.8f : 1.3f, n.critical ? red : white, "%d",
+              n.value);
     if (gateY > 0) {
         gate(99, gateY, g.left, sky, player < 180);
         gate(261, gateY, g.right, gold, player >= 180);
@@ -748,6 +847,11 @@ void battle(Game &g, float fraction) {
     coin(317, 46);
     label(340, 46, g.runCoins >= 1000 ? 1.03f : 1.28f, gold, "%d", g.runCoins);
     weaponPanel(g);
+    for (int i = 0; i < g.mods.taken; ++i) {
+        float x = i ? 343 : 17;
+        box(x, 111, 22, 25, ink);
+        emblem(x, 111, cards[g.mods.deck[i]], 2);
+    }
     if (g.waves.upcoming || g.waves.event) {
         bool warning = g.waves.upcoming != Ordinary;
         const char *name = eventNames[warning ? g.waves.upcoming : g.waves.event];

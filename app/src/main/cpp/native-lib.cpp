@@ -70,12 +70,13 @@ extern "C" JNIEXPORT jint JNICALL JNI(frame)(JNIEnv *, jclass, jlong now, jint w
     auto &g = game;
     const int wallet = g.wallet, wave = g.waves.level;
     g.height = 360.f * h / w;
+    g.cues = 0;
     if (input == 1)
         g.tap(x, y);
     if (input == 2) {
         if (g.screen == Screen::Settings)
             g.screen = g.previous;
-        else if (g.screen == Screen::Play)
+        else if (g.screen == Screen::Play || g.screen == Screen::Evolve)
             g.screen = Screen::Pause;
         else
             g.screen = Screen::Home;
@@ -84,7 +85,6 @@ extern "C" JNIEXPORT jint JNICALL JNI(frame)(JNIEnv *, jclass, jlong now, jint w
         g.screen = Screen::Pause;
     g.drag(drag);
     double dt = last && now > last ? (now - last) * 1.e-9 : 0;
-    g.cues = 0;
 #ifndef NDEBUG
     auto start = Clock::now();
     ATrace_beginSection("Mile simulation");

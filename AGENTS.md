@@ -30,7 +30,7 @@ These instructions apply throughout this Android project. Keep the public README
 
 ## Design direction and backlog
 
-Sections 1, 5 and 9 document approved v1.3 gameplay. Preserve those rules and their regression checks in `checks.cpp` unless the owner requests changes. The other sections are proposals. Follow the owner's next request to choose what to implement. Normal difficulty feels good to the owner. Preserve that baseline and focus on giving players different decisions and memorable moments across runs. Keep horizontal aiming manual, rewards permanent and play fully offline. Avoid daily chores, expiring rewards, ads, accounts and artificial waiting.
+Sections 1, 5 and 9 document approved v1.3 gameplay and section 2 covers approved v1.4 gameplay. Preserve those rules and their regression checks in `checks.cpp` unless the owner requests changes. The other sections are proposals. Follow the owner's next request to choose what to implement. Normal difficulty feels good to the owner. Preserve that baseline and focus on giving players different decisions and memorable moments across runs. Keep horizontal aiming manual, rewards permanent and play fully offline. Avoid daily chores, expiring rewards, ads, accounts and artificial waiting.
 
 ### Suggested sequence
 
@@ -38,11 +38,12 @@ Sections 1, 5 and 9 document approved v1.3 gameplay. Preserve those rules and th
 | --- | --- |
 | 1.2 | Published with difficulties, coin chests, Locker, separate Dev app and tablet layout. |
 | 1.3 | Implemented and approved. Special waves, road objects and new zombies (1, 5, 9). |
-| 1.4 | Weapon evolutions and build variety (2). |
+| 1.4 | Approved. Weapon evolutions and build variety (2). |
 | 1.5 | Boss encounters (3). |
 | 1.6 | Changing environments, achievements and statistics (4, 7, 8). |
+| 1.7 | Overdrive and starting weapons (6, 10). |
 
-Overdrive and starting weapons (6, 10) have no assigned milestone. Check current code and tags before relying on this snapshot. No release or publication is scheduled automatically.
+Check current code and tags before relying on this snapshot. No release or publication is scheduled automatically. GUIDE.md is a v1.4 reading guide and does not need routine updates.
 
 ### 1. Special waves
 
@@ -58,7 +59,7 @@ Announce a random event three seconds before every fifth wave in both modes. Avo
 
 ### 2. Weapon evolutions
 
-Offer a choice of two abilities at weapon milestones. For example, at MK3 let the player choose sustained incendiary damage against tanks or electric arcs between nearby enemies. Other choices include an explosive round every tenth shot, slowing cryogenic rounds, road-edge ricochets, periodic penetrating railgun beams and occasional triple-damage critical hits with distinct red numbers. Keep the primary volley aimed straight ahead. Account for Upgrade Lane's lack of gates.
+Mk 2, 3 and 4 require 3, 10 and 40 weapon upgrades respectively. Medkits do not count. In both modes pause for a choice at Mk 3 and Mk 4, with four distinct offers across the run. The two chosen abilities stack until restart. Keep primary fire straight and prevent secondary effects from farming Lane or crate hits. See README.md for the seven abilities.
 
 ### 3. Boss fights
 

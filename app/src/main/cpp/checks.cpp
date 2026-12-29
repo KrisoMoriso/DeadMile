@@ -56,8 +56,8 @@ static void hordeChecks() {
             g.supply();
         assert(g.shotCount() == 1 && g.damage() == 10);
     }
-    for (int i = 0; i < 12; i++) {
-        assert(g.gun.tier() == std::min(4, 1 + i / 3));
+    for (int i = 0; i < 45; i++) {
+        assert(g.gun.tier() == 1 + (i >= 3) + (i >= 10) + (i >= 40));
         g.gun.apply(0);
     }
     g.start();
@@ -298,7 +298,8 @@ static void barricadeChecks() {
         g.scrollRoad();
         g.moveEnemies();
         assert(g.hp == 100 && g.enemies.count == 1);
-        if (g.prop.hits) assert(g.enemies[0].y <= g.prop.y - 15.99f);
+        if (g.prop.hits)
+            assert(g.enemies[0].y <= g.prop.y - 15.99f);
     }
 }
 static void objectChecks() {
@@ -439,6 +440,8 @@ static void enduranceChecks() {
                 else
                     g.target = lane ? 299 : 180;
                 g.update();
+                if (g.screen == Screen::Evolve)
+                    g.tap(180, g.center() + cardY(difficulty % 2));
                 peak = std::max(peak, g.enemies.count);
                 assert(g.screen == Screen::Play && g.enemies.count < 512);
                 assert(g.runCoins == g.wallet && g.wallet == g.record().coins);
@@ -447,7 +450,134 @@ static void enduranceChecks() {
                    g.wallet);
         }
 }
+static void evolutionChecks() {
+    Game g;
+    for (bool lane : {false, true}) {
+        g.laneMode = lane;
+        g.start();
+        g.grant(7);
+        assert(!g.gun.upgrades);
+        unsigned seen = 0;
+        for (int n = 1; n <= 45; ++n) {
+            if (lane) {
+                g.lane.remaining = 1;
+                g.hitLane();
+            } else {
+                g.gateDelay = 0;
+                g.gateY = g.line();
+                g.left = g.right = 0;
+            }
+            g.update();
+            assert(g.gun.upgrades == n);
+            if (n != 10 && n != 40) {
+                assert(g.screen == Screen::Play);
+                continue;
+            }
+            assert(g.screen == Screen::Evolve);
+            for (int i = 0; i < 2; ++i) {
+                unsigned flag = 1u << g.mods.offer(i);
+                assert(!(seen & flag));
+                seen |= flag;
+            }
+            auto chosen = g.mods.offer(lane);
+            float t = g.time;
+            g.tap(180, g.center() - 180);
+            g.update();
+            assert(g.screen == Screen::Evolve && g.time == t);
+            g.screen = Screen::Pause;
+            g.tap(180, g.center() + 65);
+            assert(g.screen == Screen::Evolve && g.mods.offer(lane) == chosen);
+            g.tap(180, g.center() + cardY(lane));
+            assert(g.screen == Screen::Play && g.mods.has(chosen));
+        }
+        assert(g.mods.taken == 2 && g.mods.has(g.mods.deck[0]) && g.mods.has(g.mods.deck[1]));
+    }
+    g.laneMode = false;
+    g.start();
+    assert(!g.mods.active && !g.mods.taken && !g.traces.count);
+    auto enemy = [&](float x, float y, Kind type = Walker) {
+        g.enemies.add({x, y, 10, 60, 0, 100, 100, type, ++g.serial});
+    };
+    auto shoot = [&](int volley = 1) {
+        g.cool = 0;
+        g.mods.volleys = volley - 1;
+        g.fire();
+        g.collide();
+    };
+    float y = g.line() - 20;
+    g.mods.active = (1 << Fire) | (1 << Cryo);
+    g.gun.damage = 20;
+    enemy(180, y - 100);
+    g.bullets.add({180, y - 98, 0, -300, 20, 1, {}});
+    g.collide();
+    auto &z = g.enemies[0];
+    assert(z.burn == 60 && z.chill == 90);
+    g.moveEnemies();
+    assert(std::abs(z.y - (y - 100 + .55f)) < .001f);
+    for (int i = 0; i < 60; ++i)
+        g.collide();
+    assert(z.hp == 60 && !z.burn);
+    g.start();
+    g.mods.active = 1 << Electric;
+    g.seed = 4;
+    for (int i = 0; i < 4; ++i)
+        enemy(180 + 40 * i, y);
+    shoot();
+    assert(g.traces.count == 2 && g.enemies[1].hp == 95 && g.enemies[2].hp == 95 &&
+           g.enemies[3].hp == 100);
+    g.start();
+    g.mods.active = 1 << Explosive;
+    enemy(180, y);
+    enemy(220, y);
+    shoot(9);
+    assert(g.enemies[1].hp == 100);
+    shoot(10);
+    assert(g.rings.count == 1 && g.enemies[1].hp == 90);
+    g.start();
+    g.mods.active = 1 << Ricochet;
+    g.x = 35;
+    enemy(35, y);
+    shoot();
+    assert(g.bullets.count == 1 && g.bullets[0].vx < 0);
+    for (int i = 0; i < 3; ++i)
+        g.collide();
+    assert(g.bullets.count == 1 && g.bullets[0].vx > 0 && g.enemies[0].hp == 90);
+    enemy(g.bullets[0].x, g.bullets[0].y);
+    g.collide();
+    assert(!g.bullets.count && g.enemies[1].hp == 95);
+    g.start();
+    g.mods.active = 1 << Railgun;
+    enemy(180, 400);
+    enemy(180, 300, Shield);
+    enemy(180, 200);
+    g.enemies[1].hp = 10;
+    shoot(18);
+    assert(g.traces.count == 1 && g.enemies[0].hp == 70 && g.enemies[1].hp <= 0 &&
+           g.enemies[2].hp == 100);
+    g.start();
+    g.mods.active = 1 << Critical;
+    g.seed = 8;
+    enemy(180, y);
+    shoot();
+    assert(g.enemies[0].hp == 70 && g.numbers[0].critical);
+    g.laneMode = true;
+    g.start();
+    g.effects = false;
+    g.mods.active = (1 << Railgun) | (1 << Explosive);
+    g.x = 299;
+    g.chests[0] = {299, 450, 0, 0, 6, 3};
+    shoot(90);
+    for (int i = 0; i < 60; i++)
+        g.collide();
+    assert(!g.traces.count && g.chests[0].hits == 5 && g.lane.remaining == 15);
+    shoot(180);
+    g.chests = {};
+    for (int i = 0; i < 60; i++)
+        g.collide();
+    assert(g.lane.remaining == 14 && !g.rings.count);
+}
 int main() {
+    evolutionChecks();
     enduranceChecks();
     roleChecks();
     eventChecks();
@@ -510,6 +640,8 @@ int main() {
             if (g.gateY > 0)
                 g.target = g.left == 2 || g.left == 4 ? 125 : 230;
             g.update();
+            if (g.screen == Screen::Evolve)
+                g.tap(180, g.center() + cardY(k % 2));
             if (i == 340)
                 assert(g.selected >= 0);
         }
