@@ -2,6 +2,7 @@ package me.krisomoriso.zombies;
 
 import android.app.Activity;
 import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
 import android.opengl.GLSurfaceView;
 import android.os.Bundle;
 import android.view.*;
@@ -13,8 +14,9 @@ public final class MainActivity extends Activity {
     static {
         System.loadLibrary("deadmile");
     }
-    private static native void create(int best, int bestWave, int laneBest, int laneWave, int options);
-    private static native long frame(
+    private static native void create(int[] profile, int options);
+    private static native void snapshot(int[] profile);
+    private static native int frame(
         long now, int width, int height, int input, float x, float y, float drag);
     private Stage stage;
     private Sounds sounds;
@@ -23,11 +25,17 @@ public final class MainActivity extends Activity {
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (getResources().getConfiguration().smallestScreenWidthDp < 600)
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         prefs = getSharedPreferences("local", MODE_PRIVATE);
         sounds = new Sounds(this);
         setContentView(R.layout.activity_main);
         stage = new Stage();
-        ((FrameLayout) findViewById(R.id.stage)).addView(stage);
+        FrameLayout root = findViewById(R.id.stage);
+        root.setBackgroundColor(0xff101928);
+        root.addView(stage, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
+            Gravity.CENTER));
         if (android.os.Build.VERSION.SDK_INT >= 33)
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, this::back);
     }
@@ -75,18 +83,27 @@ public final class MainActivity extends Activity {
         volatile boolean active, playing, pending, home = true;
         volatile int fps = 60;
         volatile long tick;
-        final String[] scoreKeys = {"best", "laneBest"};
-        final String[] waveKeys = {"bestWave", "laneWave"};
-        final int[] best = {prefs.getInt("best", 0), prefs.getInt("laneBest", 0)};
-        final int[] bestWave = {prefs.getInt("bestWave", 0), prefs.getInt("laneWave", 0)};
+        // Easy keeps the original keys so upgrades preserve 1.1 records.
+        final String[] keys = {
+            "best", "bestWave", "coinsBest", "laneBest", "laneWave", "laneCoinsBest",
+            "normalBest", "normalWave", "normalCoins", "normalLaneBest", "normalLaneWave", "normalLaneCoins",
+            "hardBest", "hardWave", "hardCoins", "hardLaneBest", "hardLaneWave", "hardLaneCoins",
+            "wallet", "owned", "color", "difficulty"
+        };
+        final int[] profile = new int[keys.length];
         int w, h, input, options = prefs.getInt("options", 3);
-        boolean dirty;
+        boolean initialized;
 
         void saveRecords() {
-            if (!dirty) return;
-            prefs.edit().putInt(scoreKeys[0], best[0]).putInt(scoreKeys[1], best[1])
-                .putInt(waveKeys[0], bestWave[0]).putInt(waveKeys[1], bestWave[1]).apply();
-            dirty = false;
+            if (!initialized) return;
+            snapshot(profile);
+            SharedPreferences.Editor changes = null;
+            for (int i = 0; i < keys.length; i++) {
+                if (prefs.getInt(keys[i], 0) == profile[i]) continue;
+                if (changes == null) changes = prefs.edit();
+                changes.putInt(keys[i], profile[i]);
+            }
+            if (changes != null) changes.apply();
         }
         float px, py, last, delta;
 
@@ -97,6 +114,13 @@ public final class MainActivity extends Activity {
             setPreserveEGLContextOnPause(true);
             setRenderer(this);
             setRenderMode(RENDERMODE_WHEN_DIRTY);
+        }
+        @Override
+        protected void onMeasure(int widthSpec, int heightSpec) {
+            // Size the actual GL surface so touch coordinates stay local to the playfield.
+            int height = MeasureSpec.getSize(heightSpec);
+            int width = Playfield.width(MeasureSpec.getSize(widthSpec), height);
+            setMeasuredDimension(width, height);
         }
         synchronized void suspendRun() {
             input = 3;
@@ -145,7 +169,10 @@ public final class MainActivity extends Activity {
         }
         @Override
         public void onSurfaceCreated(GL10 gl, EGLConfig config) {
-            create(best[0], bestWave[0], best[1], bestWave[1], options);
+            if (initialized) saveRecords();
+            for (int i = 0; i < keys.length; i++) profile[i] = prefs.getInt(keys[i], 0);
+            create(profile, options);
+            initialized = true;
         }
         @Override
         public void onSurfaceChanged(GL10 gl, int width, int height) {
@@ -169,17 +196,7 @@ public final class MainActivity extends Activity {
                 delta = 0;
             }
             long stamp = pending ? tick : System.nanoTime();
-            long result = frame(stamp, w, h, action, x, y, dx);
-            int flags = (int) result;
-            int mode = (flags >>> 5) & 1;
-            int record = (int) (result >>> 32);
-            int waveRecord = flags >>> 16;
-            dirty |= record > best[mode] || waveRecord > bestWave[mode];
-            best[mode] = record;
-            if (waveRecord > bestWave[mode]) {
-                bestWave[mode] = waveRecord;
-                saveRecords();
-            }
+            int flags = frame(stamp, w, h, action, x, y, dx);
             int settings = flags & (64 | 7);
             fps = (settings & 64) != 0 ? 120 : (settings & 4) != 0 ? 30 : 60;
             home = (flags & 16) != 0;
@@ -188,7 +205,7 @@ public final class MainActivity extends Activity {
             playing = (flags & 8) != 0;
             if (begin || end || action == 3)
                 post(this::updateRefreshRate);
-            if (!playing) saveRecords();
+            if (!playing || (flags & 128) != 0) saveRecords();
             if (settings != options)
                 prefs.edit().putInt("options", options = settings).apply();
             if (active && (flags & 1) != 0)

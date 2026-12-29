@@ -37,7 +37,8 @@ GLuint shader(GLenum kind, const char *src) {
 }
 void rect(float x, float y, float w, float h, Color c, int alpha = 255) {
     if (count < capacity)
-        batch[count++] = {x + offset, y * scaleY + shiftY, w, h * scaleY, c | (unsigned(alpha) << 24)};
+        batch[count++] = {x + offset, y * scaleY + shiftY, w, h * scaleY,
+                          c | (unsigned(alpha) << 24)};
 }
 void box(float x, float y, float w, float h, Color c, int a = 255) {
     rect(x - w / 2, y - h / 2, w, h, c, a);
@@ -141,11 +142,13 @@ void zombie(float x, float y, int type, float s, bool hit, float stride) {
     if (type == 1)
         part(0, 4, 10, 2, gold);
 }
-void hero(float x, float y, float pulse, int tier) {
+constexpr Color suits[] = {sky, 0xff794a, 0xca94ff, gold};
+constexpr const char *names[] = {"ICE", "EMBER", "VIOLET", "GOLD"};
+void hero(float x, float y, float pulse, int tier, int color) {
     box(x, y + 12, 32, 10, ink);
     for (int k : {-1, 1}) {
         box(x + k * 7, y + 11, 8, 10, 0x101928);
-        box(x + k * 11, y, 9, 13, sky);
+        box(x + k * 11, y, 9, 13, suits[color]);
     }
     box(x, y, 23, 22, ink);
     box(x, y + 6, 21, 6, 0x247897);
@@ -166,9 +169,9 @@ void hero(float x, float y, float pulse, int tier) {
             box(bx, tip - 5, 4, 11, white);
         }
     }
-    box(x, y - 5, 20, 17, white);
+    box(x, y - 5, 20, 17, color ? suits[color] : white);
     box(x, y - 7, 20, 7, 0x17425c);
-    box(x - 3, y - 8, 11, 3, sky);
+    box(x - 3, y - 8, 11, 3, suits[color]);
     box(x, y + 1, 4, 4, 0xff8741);
 }
 void gate(float x, float y, int id, Color c, bool hot) {
@@ -191,19 +194,50 @@ void button(float y, const char *title, bool main = false) {
     text(180, y, title, 2.25f, main ? ink : white);
 }
 void records(const Game &g, float y) {
-    label(103, y, 1.55f, gold, "BEST %06d", g.best);
-    if (g.bestWave)
-        label(254, y, 1.55f, sky, "BEST WAVE %d", g.bestWave);
+    label(103, y, 1.55f, gold, "BEST %06d", g.record().score);
+    if (g.record().wave)
+        label(254, y, 1.55f, sky, "BEST WAVE %d", g.record().wave);
     else
         text(254, y, "BEST WAVE -", 1.55f, sky);
 }
+void coin(float x, float y) {
+    box(x, y, 14, 10, 0xc67321);
+    box(x, y, 10, 14, gold);
+    box(x, y - 1, 12, 9, gold);
+    box(x, y, 3, 8, 0xa55b20);
+    box(x - 3, y - 4, 3, 2, white);
+}
 void menu(Game &g) {
     float m = g.center();
+    if (g.screen == Screen::Colors) {
+        text(180, m - 191, "SUIT COLORS", 3.2f, white);
+        label(180, m - 152, 2, gold, "%d COINS", g.wallet);
+        for (int i = 0; i < 4; i++) {
+            float y = m - 85 + i * 59;
+            box(180, y, 252, 48, panel);
+            if (i == g.color)
+                box(55, y, 4, 48, suits[i]);
+            hero(86, y + 6, 0, 1, i);
+            text(150, y, names[i], 1.7f, suits[i]);
+            if (g.owned & (1 << i))
+                text(250, y, i == g.color ? "EQUIPPED" : "EQUIP", 1.38f,
+                     i == g.color ? lime : white);
+            else {
+                coin(218, y);
+                label(263, y, 1.58f, g.wallet >= prices[i] ? gold : muted, "%d", prices[i]);
+            }
+        }
+        text(180, m + 128, "TAP TO BUY OR EQUIP", 1.36f, muted);
+        button(m + 166, "BACK", true);
+        return;
+    }
     if (g.screen == Screen::Settings) {
         text(180, m - 149, "SETTINGS", 4, sky);
         button(m - 65, g.sound ? "SOUND    ON" : "SOUND    OFF");
         button(m - 6, g.effects ? "EFFECTS  ON" : "EFFECTS  OFF");
-        button(m + 53, g.fps == 120 ? "120 FPS  HIGH" : g.fps == 30 ? "30 FPS  ECO" : "60 FPS  FULL");
+        button(m + 53, g.fps == 120  ? "120 FPS  HIGH"
+                       : g.fps == 30 ? "30 FPS  ECO"
+                                     : "60 FPS  FULL");
         button(m + 136, "BACK", true);
         return;
     }
@@ -228,15 +262,25 @@ void menu(Game &g) {
         text(180, m - 47, "DEAD MILE", 5.9f, 0x572a40, .36f);
         text(180, m - 52, "DEAD MILE", 5.9f, lime, .36f);
         for (int i = 0; i < 2; ++i) {
-            bool current = g.laneMode == bool(i);
-            label(180, m + 1 + i * 17, 1.42f, i ? sky : gold, "%s  BEST %06d  WAVE %d",
-                  i ? "LANE   " : "CLASSIC", current ? g.best : g.otherBest,
-                  current ? g.bestWave : g.otherWave);
+            const auto &r = g.records[g.difficulty * 2 + i];
+            label(180, m + 1 + i * 17, 1.27f, i ? sky : gold, "%s  BEST %06d  WAVE %d  COINS %d",
+                  i ? "LANE   " : "CLASSIC", r.score, r.wave, r.coins);
         }
-        button(m + 65, "CLASSIC GATES", true);
-        button(m + 124, "UPGRADE LANE");
-        button(m + 183, "SETTINGS");
-        text(180, m + 226, "DRAG TO AIM / AUTO FIRE", 1.45f, muted);
+        for (int i = 0; i < 3; i++) {
+            float x = 96 + i * 84;
+            bool selected = i == g.difficulty;
+            Color c = i == 0 ? lime : i == 1 ? sky : 0xff8566;
+            box(x, m + 55, 80, 34, selected ? c : panel);
+            text(x, m + 55, difficulties[i], 1.68f, selected ? ink : c);
+        }
+        button(m + 112, "CLASSIC GATES", true);
+        button(m + 169, "UPGRADE LANE");
+        box(115, m + 226, 122, 46, panel);
+        box(245, m + 226, 122, 46, panel);
+        text(115, m + 217, "COLORS", 1.55f, suits[g.color]);
+        coin(87, m + 235);
+        label(130, m + 235, 1.45f, gold, "%d", g.wallet);
+        text(245, m + 226, "SETTINGS", 1.85f, white);
         return;
     } else {
         text(180, m - 178, g.laneMode ? "UPGRADE LANE" : "CLASSIC GATES", 1.7f,
@@ -246,6 +290,8 @@ void menu(Game &g) {
         label(180, m - 68, 3, white, "%06d", g.score);
         label(180, m - 32, 1.8f, white, "WAVE %d", g.waves.level);
         records(g, m + 5);
+        label(180, m + 27, 1.45f, gold, "%s  COINS %d  BEST %d", difficulties[g.difficulty],
+              g.runCoins, g.record().coins);
         button(m + 65, lost ? "RETRY" : "RESUME", true);
         button(m + 183, "MAIN MENU");
     }
@@ -259,6 +305,19 @@ void drawCrate(const Crate &c) {
     text(c.x, c.y - 1, c.spread ? "+2" : "X2", 1.9f, trim);
     for (int i = -1; i <= 1; i++)
         box(c.x + i * 10, c.y + 14, 8, 4, i + 1 < c.hits ? white : ink);
+}
+void drawChest(const CoinCrate &c, float y) {
+    box(c.x, y, 42, 40, ink);
+    box(c.x, y - 3, 38, 30, c.flash > 0 ? white : 0xb86a2f);
+    box(c.x, y - 4, 38, 4, ink);
+    for (int k : {-1, 1})
+        box(c.x + 13 * k, y - 3, 4, 30, gold);
+    box(c.x, y - 4, 18, 18, ink);
+    coin(c.x, y - 4);
+    for (int i = 0; i < CoinCrate::required; i++)
+        box(c.x - 15 + 6 * i, y + 16, 4, 4, i < c.hits ? gold : panel);
+    box(c.x, y - 28, 42, 14, ink);
+    label(c.x, y - 28, 1.38f, gold, "+%d", c.reward);
 }
 void shockwave(const Blast &b) {
     constexpr float dirs[][2] = {{1, 0}, {.924f, .383f}, {.707f, .707f}, {.383f, .924f}, {0, 1}};
@@ -409,6 +468,13 @@ void battle(Game &g, float fraction) {
         gate(99, gateY, g.left, sky, player < 180);
         gate(261, gateY, g.right, gold, player >= 180);
     }
+    if (g.chest.hits)
+        drawChest(g.chest, g.chest.y - dt * (g.line() - 55) / 6);
+    if (g.chest.rewardTime > 0) {
+        float y = g.chest.y - 30 - (1.2f - g.chest.rewardTime) * 28;
+        box(g.chest.x, y, 96, 19, ink);
+        label(g.chest.x, y, 1.55f, gold, "+%d COINS", g.chest.reward);
+    }
     // Keep contact threats visible even while the gate is over the player.
     if (gateY > g.line() - 155) {
         for (auto &enemy : g.enemies) {
@@ -419,7 +485,7 @@ void battle(Game &g, float fraction) {
     }
     if (g.immune > 0)
         box(player, g.line(), 37, 37, red, 140);
-    hero(player, g.line(), g.cool + 0.032f - 1 / g.gun.rate, g.gun.tier());
+    hero(player, g.line(), g.cool + 0.032f - 1 / g.gun.rate, g.gun.tier(), g.color);
     offset = 0;
     scaleY = 1;
     shiftY = 0;
@@ -442,8 +508,9 @@ void battle(Game &g, float fraction) {
         label(168, 43, 1.28f, sky, "%s %d HITS", labels[g.lane.items[0]], g.lane.remaining);
     else if (g.crate.boost > 0)
         label(168, 43, 1.35f, g.crate.spread ? sky : gold, "%s  %dS",
-              g.crate.spread ? "+2 SHOTS" : "X2 DAMAGE",
-              int(std::ceil(g.crate.boost)));
+              g.crate.spread ? "+2 SHOTS" : "X2 DAMAGE", int(std::ceil(g.crate.boost)));
+    coin(317, 46);
+    label(340, 46, g.runCoins >= 1000 ? 1.03f : 1.28f, gold, "%d", g.runCoins);
     weaponPanel(g);
     if (g.waves.elapsed < 1.3f)
         label(180, g.center() - 75, 3.3f, gold, "WAVE %d", g.waves.level);
@@ -498,9 +565,10 @@ void draw(Game &g, int w, int h, [[maybe_unused]] const Metrics &m, float fracti
     if (g.stats) {
         rect(6, hudBottom + 4, 232, 69, ink, 235);
         label(122, hudBottom + 17, 1.32f, sky, "%.1f FPS  %.2f MS FRAME", m.fps, m.frame);
-        label(122, hudBottom + 38, 1.32f, white, "CPU MS SIM %.2f GL %.2f", m.simulation, m.submission);
-        label(122, hudBottom + 59, 1.32f, lime, "Z %d B %d FX %d DRAW 1", g.enemies.count, g.bullets.count,
-              g.sparks.count);
+        label(122, hudBottom + 38, 1.32f, white, "CPU MS SIM %.2f GL %.2f", m.simulation,
+              m.submission);
+        label(122, hudBottom + 59, 1.32f, lime, "Z %d B %d FX %d DRAW 1", g.enemies.count,
+              g.bullets.count, g.sparks.count);
     }
 #endif
     glViewport(0, 0, w, h);

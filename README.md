@@ -4,15 +4,27 @@
 
 Dead Mile is a playable prototype built with C++20, the Android NDK and OpenGL ES 3.0. It runs in portrait on Android 8.0 or later. No accounts, network permissions, ads, analytics or in-app purchases.
 
+Phones use portrait orientation. Tablets follow the device orientation. On wide screens the game fills the height with a centered 9:16 playfield and dark side margins.
+
 ## Download
 
 [Download the latest signed APK](https://github.com/KrisoMoriso/DeadMile/releases/latest) from GitHub Releases. Open the APK on Android and allow installation from the app you used to open it if prompted. You can turn that permission off again after installation.
 
-Install newer releases over the existing release to keep local records. Development builds use a different signing key. Android cannot install a release over a debug build, and uninstalling removes local saves.
+Install newer releases over the existing release to keep local records. Dead Mile Dev installs alongside the published app with independent saves. The features below describe this branch. See the release notes for the published version.
 
 ## Two ways to survive
 
-Both modes use 20-second waves and save separate best scores and highest waves on the device.
+Both modes use 20-second waves. Choose a difficulty on the main menu. Each mode and difficulty tracks its own best score, highest wave and most coins collected in one run. Existing v1.1 records belong to Easy.
+
+| Difficulty | Enemy behavior | Coins per chest |
+| --- | --- | --- |
+| Easy | Original v1.1 combat tuning | 5 |
+| Normal | Faster packs, earlier pursuit and more health per wave | 10 |
+| Hard | Fastest packs, longest pursuit and steepest health growth | 15 |
+
+A gold coin chest travels down the road once per wave. Land six projectiles before it passes to bank the reward. The six lights show how many hits remain. The counter beside the pause button tracks this run. Your wallet carries over between runs, modes and difficulties.
+
+Open **Colors** to buy and equip Ember (30), Violet (75) or Gold (150). Ice is free. Suit colors are cosmetic. Spending coins leaves your records intact.
 
 | Mode | How to upgrade | Trade-off |
 | --- | --- | --- |
@@ -44,12 +56,12 @@ Open the project root in Android Studio, sync Gradle and run **app** on an Andro
 Run from the root with an authorized device connected. On Windows PowerShell, use `.\gradlew.bat` in place of `./gradlew`.
 
 ```sh
-./gradlew :app:assembleDebug :app:testDebugUnitTest
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -W -n me.krisomoriso.zombies/.MainActivity
+./gradlew :app:assembleDev :app:testDebugUnitTest
+adb install -r app/build/outputs/apk/dev/app-dev.apk
+adb shell am start -W -n me.krisomoriso.zombies.dev/me.krisomoriso.zombies.MainActivity
 ```
 
-Updating an installed copy requires the same signing certificate. The project reuses `.gradle/android/debug.keystore` when present. Keep signing keys private. Gradle produces an unsigned release APK. The maintainer signs it separately before publishing on GitHub.
+The optimized dev variant and debuggable debug variant share the Dev package and local signing key. Updating an installed copy requires the same signing certificate. The project reuses `.gradle/android/debug.keystore` when present. Keep signing keys private. Gradle produces an unsigned release APK. The maintainer signs it separately before publishing on GitHub.
 
 ## License
 
@@ -57,7 +69,7 @@ Copyright © 2026 KrisoMoriso. Dead Mile is distributed under the [GNU General P
 
 ## Architecture
 
-The Android layer collects touch input and schedules frames. One JNI call per frame passes input into C++ and returns packed state, sound cues and records. Simulation and rendering share one GL thread, so the renderer can read the updated game state directly.
+The Android layer collects touch input and schedules frames. One JNI call per frame passes input into C++ and returns packed state and sound cues. Java requests a snapshot of records, wallet and cosmetics at checkpoints and menu transitions. Simulation and rendering share one GL thread, so the renderer can read the updated game state directly.
 
 | Source | Responsibility |
 | --- | --- |

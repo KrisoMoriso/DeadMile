@@ -5,7 +5,7 @@
 
 namespace mile {
 constexpr float step = 1.f / 60;
-enum class Screen { Home, Play, Pause, Lost, Settings };
+enum class Screen { Home, Play, Pause, Lost, Settings, Colors };
 enum Cue { Shot = 1, Kill = 2, Hurt = 4, Upgrade = 8, Boom = 16 };
 template <class T, int N> struct Pool {
     std::array<T, N> data;
@@ -82,9 +82,25 @@ struct Ambush {
     float delay = 5, open = 0;
     int side = 0, pending = 0;
 };
+struct Record {
+    int score = 0, wave = 0, coins = 0;
+};
+struct CoinCrate {
+    static constexpr int required = 6;
+    float x = 0, y = 0, delay = 5.5f, flash = 0, rewardTime = 0;
+    int hits = 0, reward = 0;
+};
+inline constexpr const char *difficulties[] = {"EASY", "NORMAL", "HARD"};
+inline constexpr int prices[] = {0, 30, 75, 150};
 struct Game {
     bool laneMode = false;
-    int otherBest = 0, otherWave = 0;
+    int difficulty = 0, wallet = 0, owned = 1, color = 0, runCoins = 0;
+    std::array<Record, 6> records{};
+    Record &record() { return records[2 * difficulty + laneMode]; }
+    const Record &record() const { return records[2 * difficulty + laneMode]; }
+    CoinCrate chest;
+    void dropCoins();
+    void chooseColor(int index);
     UpgradeLane lane;
     Ambush ambush;
     float laneY() const { return 210 + (line() - 360) * .38f; }
@@ -98,8 +114,7 @@ struct Game {
     Screen screen = Screen::Home, previous = Screen::Home;
     float height = 720, x = 180, target = 180, time = 0, cool = 0, immune = 0, shake = 0;
     float gateY = -100, gateDelay = 2, bonus = 0;
-    int left = 0, right = 1, selected = -1, score = 0, best = 0, bestWave = 0, hp = 100, serial = 0,
-        cues = 0;
+    int left = 0, right = 1, selected = -1, score = 0, hp = 100, serial = 0, cues = 0;
     bool sound = true, effects = true, stats = false;
     int fps = 60;
     int frameFlags() const { return fps == 120 ? 64 : fps == 30 ? 4 : 0; }

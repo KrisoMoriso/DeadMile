@@ -8,6 +8,7 @@ val licenseAssets = tasks.register<Sync>("copyLicenseAssets") {
 tasks.named("preBuild") { dependsOn(licenseAssets) }
 
 android {
+    sourceSets.getByName("debug").res.srcDir("src/dev/res")
     sourceSets.getByName("main").assets.srcDir(licenseAssetsDir.get().asFile)
     namespace = "me.krisomoriso.zombies"
     compileSdk = 37
@@ -15,6 +16,14 @@ android {
     // Reuse the local debug certificate when this checkout was built with an isolated Gradle home.
     val localDebugKey = rootProject.file(".gradle/android/debug.keystore")
     if (localDebugKey.exists()) signingConfigs.getByName("debug").storeFile = localDebugKey
+    buildTypes {
+        getByName("debug") { applicationIdSuffix = ".dev" }
+        create("dev") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".dev"
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
     defaultConfig {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         applicationId = "me.krisomoriso.zombies"

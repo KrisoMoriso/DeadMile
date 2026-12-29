@@ -4,6 +4,6 @@ import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 public class ExampleInstrumentedTest {
     @Test public void packageName(){
-        assertEquals("me.krisomoriso.zombies",InstrumentationRegistry.getInstrumentation().getTargetContext().getPackageName());
+        assertEquals("me.krisomoriso.zombies.dev",InstrumentationRegistry.getInstrumentation().getTargetContext().getPackageName());
     }
 }

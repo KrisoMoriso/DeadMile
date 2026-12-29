@@ -122,10 +122,10 @@ static void multishotChecks() {
 }
 static void modeChecks() {
     Game g;
-    g.best = 234;
-    g.bestWave = 4;
-    g.tap(180, g.center() + 124);
-    assert(g.laneMode && g.best == 0 && g.bestWave == 1);
+    g.record().score = 234;
+    g.record().wave = 4;
+    g.tap(180, g.center() + 169);
+    assert(g.laneMode && g.record().score == 0 && g.record().wave == 1);
     assert(g.lane.cost == 15 && g.lane.remaining == 15);
     g.waves.level = 3;
     auto hit = [&]() {
@@ -153,10 +153,58 @@ static void modeChecks() {
         entered |= z.entryX != 0;
     assert(entered);
     g.screen = Screen::Home;
-    g.tap(180, g.center() + 65);
-    assert(!g.laneMode && g.best == 234 && g.bestWave == 4);
+    g.tap(180, g.center() + 112);
+    assert(!g.laneMode && g.record().score == 234 && g.record().wave == 4);
+}
+static void progressionChecks() {
+    Game g;
+    int previousLife = 0;
+    for (int d = 0; d < 3; ++d) {
+        g.screen = Screen::Home;
+        g.tap(96 + 84 * d, g.center() + 55);
+        assert(g.difficulty == d);
+        g.tap(180, g.center() + 112);
+        assert(g.record().coins == 0 && !g.laneMode);
+        g.waves.level = 5;
+        g.spawnZombie(35, 100, Walker, 60);
+        assert(g.enemies[0].hp > previousLife);
+        previousLife = g.enemies[0].hp;
+        int balance = g.wallet;
+        for (int i = 0; i < 360; i++)
+            g.dropCoins();
+        assert(g.chest.hits == 6);
+        for (int i = 0; i < 6; i++) {
+            g.bullets.add({g.chest.x, g.chest.y + 5, 0, -470, 999, 7, {}});
+            g.collide();
+            if (i < 5)
+                assert(g.wallet == balance);
+        }
+        int reward = 5 * (d + 1);
+        assert(!g.chest.hits && g.wallet == balance + reward && g.record().coins == reward);
+        assert(g.score == 0 && g.runCoins == reward);
+        g.tap(330, 40);
+        g.tap(180, g.center() + 65);
+        assert(g.runCoins == reward);
+        g.start();
+        assert(!g.runCoins && g.record().coins == reward);
+        g.screen = Screen::Home;
+        g.tap(180, g.center() + 169);
+        assert(g.laneMode && !g.record().coins);
+        for (int i = 0; i < 750; ++i)
+            g.dropCoins();
+        assert(!g.chest.hits && !g.runCoins && g.wallet == balance + reward);
+    }
+    assert(g.wallet == 30);
+    g.chooseColor(2);
+    assert(g.color == 0 && g.wallet == 30);
+    g.chooseColor(1);
+    assert(g.color == 1 && g.wallet == 0);
+    g.chooseColor(0);
+    g.chooseColor(1);
+    assert(g.color == 1 && g.wallet == 0 && g.records[4].coins == 15);
 }
 int main() {
+    progressionChecks();
     Game settings;
     settings.screen = Screen::Settings;
     assert(settings.fps == 60 && settings.frameFlags() == 0);
@@ -171,12 +219,12 @@ int main() {
     hordeChecks();
     Game g;
     g.start();
-    assert(g.bestWave == 1);
+    assert(g.record().wave == 1);
     g.waves.elapsed = 20;
     g.update();
-    assert(g.bestWave == 2);
+    assert(g.record().wave == 2);
     g.start();
-    assert(g.bestWave == 2 && g.waves.level == 1);
+    assert(g.record().wave == 2 && g.waves.level == 1);
     // A close off-center zombie must never steer the volley.
     g.enemies.add({205, g.line() - 70, 10, 0, 0, 30, 30, 0, 1});
     g.fire();
@@ -216,11 +264,12 @@ int main() {
         }
         printf("time %.1f wave %d score %d health %d\n", g.time, g.waves.level, g.score, g.hp);
         assert(g.score > 0 && g.waves.level >= 2 && g.screen == Screen::Lost);
-        int record = g.best;
-        int waveRecord = g.bestWave;
+        int record = g.record().score;
+        int waveRecord = g.record().wave;
         assert(waveRecord >= g.waves.level);
         g.tap(180, g.center() + 65);
-        assert(g.score == 0 && g.hp == 100 && g.best == record && g.bestWave == waveRecord);
+        assert(g.score == 0 && g.hp == 100 && g.record().score == record &&
+               g.record().wave == waveRecord);
     }
     stress();
 }

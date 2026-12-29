@@ -18,9 +18,11 @@ void Game::start() {
     gateY = -100;
     gateDelay = 2;
     selected = -1;
-    bestWave = std::max(bestWave, 1);
+    record().wave = std::max(record().wave, 1);
     gun = {};
     crate = {};
+    chest = {};
+    runCoins = 0;
     streak = 0;
     streakTime = 0;
     rings.count = 0;
@@ -51,14 +53,14 @@ void Game::tap(float px, float py) {
             screen = Screen::Pause;
         break;
     case Screen::Home:
-        if (button(65) || button(124)) {
-            if (laneMode != button(124)) {
-                laneMode = !laneMode;
-                std::swap(best, otherBest);
-                std::swap(bestWave, otherWave);
-            }
+        if (button(55)) {
+            difficulty = std::clamp(int((px - 54) / 84), 0, 2);
+        } else if (button(112) || button(169)) {
+            laneMode = button(169);
             start();
-        } else if (button(183)) {
+        } else if (button(226) && px < 180) {
+            screen = Screen::Colors;
+        } else if (button(226)) {
             previous = screen;
             screen = Screen::Settings;
         }
@@ -76,6 +78,13 @@ void Game::tap(float px, float py) {
         } else if (button(183))
             screen = Screen::Home;
         break;
+    case Screen::Colors:
+        for (int i = 0; i < 4; i++)
+            if (button(-85 + i * 59))
+                chooseColor(i);
+        if (button(166))
+            screen = Screen::Home;
+        break;
     case Screen::Settings:
         if (button(-65))
             sound = !sound;
@@ -87,6 +96,15 @@ void Game::tap(float px, float py) {
             screen = previous;
         break;
     }
+}
+void Game::chooseColor(int index) {
+    if (!(owned & (1 << index))) {
+        if (wallet < prices[index])
+            return;
+        wallet -= prices[index];
+        owned |= 1 << index;
+    }
+    color = index;
 }
 bool Weapon::available(int i) const {
     switch (i) {
@@ -191,7 +209,7 @@ static void planPack(Game &game) {
     auto &w = game.waves;
     if (w.packs)
         w.shape = Formation((int(w.shape) + 1 + game.random(3)) % 4);
-    w.speed = (w.shape == Rush ? 102.f : 62.f) + std::min(w.level * 4, 84);
+    w.speed = (w.shape == Rush ? 102.f : 62.f) + std::min(w.level * 4, 84) + 6 * game.difficulty;
     int depth = std::min(5, w.level / 2);
     int rows = (w.shape == Cluster     ? 5
                 : w.shape == SplitPack ? 2
@@ -266,7 +284,7 @@ void Game::advanceWave() {
     if ((w.elapsed += step) >= 20) {
         w.elapsed -= 20;
         ++w.level;
-        bestWave = std::max(bestWave, w.level);
+        record().wave = std::max(record().wave, w.level);
     }
     w.spawn -= step;
     if (w.cursor == w.pack.count && w.spawn <= 0) {
@@ -283,7 +301,8 @@ void Game::advanceWave() {
 
 void Game::spawnZombie(float px, float py, Kind kind, float speed, float entryX) {
     int base = kind == Heavy ? 62 : kind == Runner ? 10 : kind == Bomber ? 12 : 17;
-    float growth = std::pow(1.66f, float(std::min(waves.level - 1, 30)));
+    constexpr float growthRate[] = {1.66f, 1.76f, 1.92f};
+    float growth = std::pow(growthRate[difficulty], float(std::min(waves.level - 1, 30)));
     int life = int(std::min(1.e7f, base * growth));
     float r = kind == Heavy ? 14.f : kind == Runner ? 8.f : 10.f;
     enemies.add({px, py, r, speed, 0, life, life, kind, ++serial, entryX});
@@ -323,6 +342,27 @@ void Game::supply() {
         crate.hits = 0;
 }
 
+void Game::dropCoins() {
+    auto &c = chest;
+    c.flash -= step;
+    c.rewardTime -= step;
+    if (!c.hits) {
+        if ((c.delay -= step) > 0)
+            return;
+        // A separate predictable route keeps the original horde and gate RNG intact.
+        constexpr float route[] = {138, 220, 125, 190};
+        c.x = route[(waves.level - 1) % 4];
+        c.y = 55;
+        c.hits = CoinCrate::required;
+        c.reward = 5 * (difficulty + 1);
+        c.delay = 20;
+    }
+    c.y += (line() - 55) * step / 6;
+    c.delay -= step;
+    if (c.y >= line())
+        c.hits = 0;
+}
+
 void Game::kill(Zombie &z) {
     ++streak;
     streakTime = chainWindow;
@@ -341,7 +381,7 @@ void Game::kill(Zombie &z) {
 void Game::fire() {
     if ((cool -= step) > 0)
         return;
-    if (!laneMode && enemies.count == 0 && !crate.hits) {
+    if (!laneMode && enemies.count == 0 && !crate.hits && !chest.hits) {
         cool = 0;
         return;
     }
@@ -396,21 +436,35 @@ void Game::collide() {
             bullets.erase(i);
             continue;
         }
-        // A crate takes exactly three projectiles and never blocks the player.
-        if (crate.hits) {
-            float u = crate.x - b.x, v = crate.y - b.y;
+        auto hitsBox = [&](float x, float y, float radius) {
+            float u = x - b.x, v = y - b.y;
             float t = std::clamp((u * dx + v * dy) * inv, 0.f, 1.f);
-            if (std::abs(u - t * dx) < 17 && std::abs(v - t * dy) < 17) {
-                crate.flash = .08f;
-                burst(crate.x, crate.y, 6, 0xffc457);
-                if (--crate.hits == 0) {
-                    crate.boost = 6;
-                    cues |= Upgrade;
-                    burst(crate.x, crate.y, 20, 0x55edff);
-                }
-                bullets.erase(i);
-                continue;
+            return std::abs(u - t * dx) < radius && std::abs(v - t * dy) < radius;
+        };
+        if (chest.hits && hitsBox(chest.x, chest.y, 20)) {
+            chest.flash = .08f;
+            burst(chest.x, chest.y, 4, 0xffc457);
+            if (!--chest.hits) {
+                wallet += chest.reward;
+                runCoins += chest.reward;
+                record().coins = std::max(record().coins, runCoins);
+                chest.rewardTime = 1.2f;
+                cues |= Upgrade;
+                burst(chest.x, chest.y, 24, 0xffdc64);
             }
+            bullets.erase(i);
+            continue;
+        }
+        if (crate.hits && hitsBox(crate.x, crate.y, 17)) {
+            crate.flash = .08f;
+            burst(crate.x, crate.y, 6, 0xffc457);
+            if (--crate.hits == 0) {
+                crate.boost = 6;
+                cues |= Upgrade;
+                burst(crate.x, crate.y, 20, 0x55edff);
+            }
+            bullets.erase(i);
+            continue;
         }
         int cx = cell(b.x + dx * .5f, cols), cy = cell(b.y + dy * .5f, rows);
         for (int row = std::max(0, cy - 1); row <= std::min(rows - 1, cy + 1) && b.hits; row++)
@@ -469,6 +523,7 @@ void Game::update() {
         if ((rings[i].life -= step) <= 0)
             rings.erase(i);
     advanceWave();
+    dropCoins();
     flank();
     if (laneMode)
         lane.flash -= step;
@@ -496,7 +551,7 @@ void Game::update() {
             z.y += z.speed * step;
         z.flash -= step;
         float dx = x - z.x, dy = line() - z.y;
-        if (dy < (laneMode ? 210 : 134) && dy > 0)
+        if (dy < (laneMode ? 210 : 134) + 16 * difficulty && dy > 0)
             z.x += std::clamp(dx, -60.f, 60.f) * step * .72f;
         if (dx * dx + dy * dy < (z.r + 12) * (z.r + 12)) {
             if (immune <= 0) {
@@ -527,6 +582,6 @@ void Game::update() {
         }
     } else
         sparks.count = numbers.count = 0;
-    best = std::max(best, score);
+    record().score = std::max(record().score, score);
 }
 } // namespace mile

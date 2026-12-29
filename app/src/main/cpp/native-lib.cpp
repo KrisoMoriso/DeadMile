@@ -28,25 +28,40 @@ void measure(Clock::time_point start, Clock::time_point split, double dt) {
 #endif
 } // namespace
 #define JNI(name) Java_me_krisomoriso_zombies_MainActivity_##name
-extern "C" JNIEXPORT void JNICALL JNI(create)(JNIEnv *, jclass, jint best, jint bestWave,
-                                              jint laneBest, jint laneWave, jint options) {
-    initGraphics();
-    if (game.laneMode) {
-        std::swap(best, laneBest);
-        std::swap(bestWave, laneWave);
+// Java stores six (score, wave, run coins) triples followed by four profile fields.
+extern "C" JNIEXPORT void JNICALL JNI(snapshot)(JNIEnv *env, jclass, jintArray data) {
+    jint values[22];
+    int i = 0;
+    for (const auto &r : game.records) {
+        values[i++] = r.score;
+        values[i++] = r.wave;
+        values[i++] = r.coins;
     }
-    game.best = std::max(game.best, best);
-    game.bestWave = std::max(game.bestWave, bestWave);
-    game.otherBest = std::max(game.otherBest, laneBest);
-    game.otherWave = std::max(game.otherWave, laneWave);
+    values[18] = game.wallet;
+    values[19] = game.owned;
+    values[20] = game.color;
+    values[21] = game.difficulty;
+    env->SetIntArrayRegion(data, 0, 22, values);
+}
+extern "C" JNIEXPORT void JNICALL JNI(create)(JNIEnv *env, jclass, jintArray data, jint options) {
+    initGraphics();
+    jint values[22];
+    env->GetIntArrayRegion(data, 0, 22, values);
+    for (int i = 0; i < 6; ++i)
+        game.records[i] = {values[3 * i], values[3 * i + 1], values[3 * i + 2]};
+    game.wallet = values[18];
+    game.owned = values[19] | 1;
+    game.color = std::clamp(values[20], 0, 3);
+    game.difficulty = std::clamp(values[21], 0, 2);
     game.sound = options & 1;
     game.effects = options & 2;
     game.fps = options & 64 ? 120 : options & 4 ? 30 : 60;
     last = 0;
 }
-extern "C" JNIEXPORT jlong JNICALL JNI(frame)(JNIEnv *, jclass, jlong now, jint w, jint h,
-                                              jint input, jfloat x, jfloat y, jfloat drag) {
+extern "C" JNIEXPORT jint JNICALL JNI(frame)(JNIEnv *, jclass, jlong now, jint w, jint h,
+                                             jint input, jfloat x, jfloat y, jfloat drag) {
     auto &g = game;
+    const int wallet = g.wallet, wave = g.waves.level;
     g.height = 360.f * h / w;
     if (input == 1)
         g.tap(x, y);
@@ -93,9 +108,8 @@ extern "C" JNIEXPORT jlong JNICALL JNI(frame)(JNIEnv *, jclass, jlong now, jint 
     if (last && dt > 0)
         measure(start, split, dt);
 #endif
-    // Score occupies the top 32 bits, wave the next 16, then cues and flags.
-    return (jlong(g.best) << 32) | (jlong(std::min(g.bestWave, 65535)) << 16) | (g.cues << 8) |
-           (g.laneMode ? 32 : 0) | (g.screen == Screen::Home ? 16 : 0) |
-           (g.screen == Screen::Play ? 8 : 0) | g.frameFlags() | (g.effects ? 2 : 0) |
-           int(g.sound);
+    // Request a persistence checkpoint only on wave changes, purchases and pickups.
+    bool checkpoint = wallet != g.wallet || wave != g.waves.level;
+    return (g.cues << 8) | (checkpoint ? 128 : 0) | (g.screen == Screen::Home ? 16 : 0) |
+           (g.screen == Screen::Play ? 8 : 0) | g.frameFlags() | (g.effects ? 2 : 0) | int(g.sound);
 }
