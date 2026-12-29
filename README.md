@@ -14,7 +14,7 @@ Install newer releases over the existing release to keep local records. Dead Mil
 
 ## Two ways to survive
 
-Both modes use 20-second waves. Choose a difficulty on the main menu. Each mode and difficulty tracks its own best score, highest wave and most coins collected in one run. Existing v1.1 records belong to Easy.
+Both modes use 20-second waves between boss fights. Choose a difficulty on the main menu. Each mode and difficulty tracks its own best score, highest wave and most coins collected in one run. Existing v1.1 records belong to Easy.
 
 | Difficulty | Enemy behavior | Coins per chest |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ Both modes use 20-second waves. Choose a difficulty on the main menu. Each mode 
 | Normal | Faster packs, earlier pursuit and more health per wave | 3 |
 | Hard | Fastest packs, longest pursuit and steepest health growth | 5 |
 
-A gold coin chest travels down the road once per wave, or three times during Gold Rush. Land six projectiles before it passes to bank the reward. The six lights show how many hits remain. The counter beside the pause button tracks this run. Your wallet carries over between runs, modes and difficulties.
+A gold coin chest travels down the road once per non-boss wave, or three times during Gold Rush. Land six projectiles before it passes to bank the reward. The six lights show how many hits remain. The counter beside the pause button tracks this run. Your wallet carries over between runs, modes and difficulties.
 
 Open **Locker** and select **Suits** or **Weapons**. Tap an item to preview it with your other equipped piece. **Buy + Equip** spends coins once. Switching between owned items is free. Cosmetics change the appearance of the survivor, weapon and tracers without changing combat stats. Previous purchases, wallet balances and coin records carry over.
 
@@ -73,7 +73,7 @@ In Settings, tap the frame rate to cycle between 60 FPS (default), 120 FPS (High
 
 ## Road encounters
 
-Every fifth wave brings a special event. A banner gives three seconds of warning. The same event cannot occur twice in succession. Enemies already on the road keep moving.
+Waves 5, 15, 25 and so on bring a special event. A banner gives three seconds of warning. The same event cannot occur twice in succession. Enemies already on the road keep moving.
 
 | Event | What to expect |
 | --- | --- |
@@ -88,6 +88,18 @@ Every fifth wave brings a special event. A banner gives three seconds of warning
 Coin chests, weapon crates, road objects and acid pools stay fixed to the pavement as it scrolls past you. Shoot **red barrels** to detonate nearby bombers. **Cars** take five hits and have a larger blast. A **blue transformer** stuns nearby enemies for two seconds. The **striped barricade** is indestructible. It holds back zombies while your shots pass over it. Stay behind it to vault over automatically as you reach it. A **green ammo box** fires 24 rounds in a circle.
 
 In ordinary waves, watch for pink **splitters** that release two small zombies when killed away from the player. **Shield bearers** have 54 base HP and carry a broad blue shield with a white chevron. They intercept shots for nearby zombies behind them. Even a killing hit stops a piercing round. A cyan line marks protected targets. **Medics** restore nearby health every 1.5 seconds. Dodge a **leaper** by moving after its red landing marker appears. **Volatiles** leave damaging acid pools that persist until they scroll offscreen. A crowned **golden zombie** awards one extra coin on any difficulty.
+
+### Boss fights
+
+Every tenth wave lasts until you defeat the boss or fall. Watch for the three-second arrival warning. Move outside the red strip before the attack lands. Gates and Lane progress pause during the fight. Enemies and objects already on the road remain in play.
+
+| First wave | Boss | How to fight |
+| --- | --- | --- |
+| 10 | Juggernaut | Break both gold shoulder plates to expose the red core. Sidestep the charge once the lane locks. |
+| 20 | The Mother | Focus on the pink core while clearing the small zombies she releases. Dodge her marked strike. |
+| 30 | The Convoy | Destroy all three moving sections. Each broken section releases a pack, including the last one. |
+
+The rotation repeats from wave 40. Boss health depends on difficulty and your permanent weapon damage, fire rate and shot count at entry. Temporary boosts and evolutions add firepower without increasing boss health. Each victory banks **3, 9 or 15 coins** on Easy, Normal or Hard and adds **one armor charge** for this run. Each charge blocks one hit. The cyan outline shows when you have armor.
 
 ## Build and run
 
@@ -124,6 +136,7 @@ The Android layer collects touch input and schedules frames. One JNI call per fr
 | [native-lib.cpp](app/src/main/cpp/native-lib.cpp) | JNI bridge and fixed 60 Hz simulation. Catch-up is capped at 100 ms so a stall cannot trigger an unbounded update loop. |
 | [game.h](app/src/main/cpp/game.h) · [game.cpp](app/src/main/cpp/game.cpp) | Portable simulation, weapons, upgrades and collisions. Fixed pools hold up to 512 enemies, 768 projectiles, 220 sparks and 40 damage numbers. |
 | [encounters.cpp](app/src/main/cpp/encounters.cpp) | Wave planning, horde placement, road objects, movement and contact damage. Shields, healing, stuns and blasts share the projectile collision grid in game.cpp. |
+| [bosses.cpp](app/src/main/cpp/bosses.cpp) | Boss movement, attack timing, breakable sections and rewards. Boss targets use the existing enemy pool and collision grid. |
 | [renderer.cpp](app/src/main/cpp/renderer.cpp) | Procedural sprites, lettering and effects share an instanced rectangle batch and one draw call. The playfield is 360 units wide and adapts vertically to the display. |
 | [Sounds.java](app/src/main/java/me/krisomoriso/zombies/Sounds.java) | Plays five short local PCM effects through Android SoundPool. |
 

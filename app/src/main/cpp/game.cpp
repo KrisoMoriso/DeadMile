@@ -34,6 +34,9 @@ void Game::start() {
     streakTime = 0;
     rings.count = 0;
     waves = {};
+    boss = {};
+    armor = 0;
+    victory = 0;
     roadOffset = 0;
     prop = {};
     objects = 0;
@@ -235,6 +238,8 @@ void UpgradeLane::priceTarget(const Weapon &gun, int wave) {
 void Game::supply() {
     crate.boost = std::max(0.f, crate.boost - step);
     crate.flash -= step;
+    if (boss.active())
+        return;
     if (!crate.hits || crate.y >= line()) {
         if ((crate.delay -= step) > 0)
             return;
@@ -257,7 +262,7 @@ void Game::dropCoins() {
         c.flash -= step;
         c.rewardTime -= step;
     }
-    if ((chestDelay -= step) > 0)
+    if (boss.active() || (chestDelay -= step) > 0)
         return;
     for (auto &c : chests) {
         if (c.hits || c.rewardTime > 0)
@@ -368,14 +373,15 @@ void Game::collide() {
         if (source.type == Shield) {
             nearby(source.x, source.y, 76, [&](int j) {
                 auto &z = enemies[j];
-                if (z.type != Shield && z.y < source.y && std::abs(z.x - source.x) < 20)
+                if (z.type < BossLeft && z.type != Shield && z.y < source.y &&
+                    std::abs(z.x - source.x) < 20)
                     z.guard = i;
             });
         } else if (source.type == Medic && (source.ability -= step) <= 0) {
             source.ability = 1.5f;
             nearby(source.x, source.y, 70, [&](int j) {
                 auto &z = enemies[j];
-                if (z.type == Medic || z.hp == z.maxHp)
+                if (z.type >= BossLeft || z.type == Medic || z.hp == z.maxHp)
                     return;
                 z.hp = std::min(z.maxHp, z.hp + std::max(1, z.maxHp / 8));
                 z.healed = .3f;
@@ -447,7 +453,8 @@ void Game::collide() {
         auto &b = bullets[i];
         float dx = b.vx * step, dy = b.vy * step;
         float inv = 1 / (dx * dx + dy * dy);
-        if (!b.ricochet() && laneMode && b.y >= laneY() + 22 && b.y + dy < laneY() + 22 &&
+        if (!b.ricochet() && laneMode && !boss.active() && b.y >= laneY() + 22 &&
+            b.y + dy < laneY() + 22 &&
             std::abs(b.x + dx * ((laneY() + 22 - b.y) / dy) - lane.x) <= lane.halfWidth) {
             hitLane();
             bullets.erase(i);
@@ -607,6 +614,7 @@ void Game::update() {
     if (screen != Screen::Play)
         return;
     time += step;
+    victory -= step;
     for (int i = traces.count - 1; i >= 0; --i)
         if (!effects || (traces[i].life -= step) <= 0)
             traces.erase(i);
@@ -622,12 +630,17 @@ void Game::update() {
     scrollRoad();
     advanceWave();
     dropCoins();
-    flank();
-    if (laneMode)
-        lane.flash -= step;
-    else {
+    if (!boss.active())
+        flank();
+    if (!laneMode)
         supply();
-        gates();
+    if (boss.active()) {
+        updateBoss();
+    } else {
+        if (laneMode)
+            lane.flash -= step;
+        else
+            gates();
     }
     fire();
     collide();

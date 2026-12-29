@@ -30,7 +30,7 @@ These instructions apply throughout this Android project. Keep the public README
 
 ## Design direction and backlog
 
-Sections 1, 5 and 9 document approved v1.3 gameplay and section 2 covers approved v1.4 gameplay. Preserve those rules and their regression checks in `checks.cpp` unless the owner requests changes. The other sections are proposals. Follow the owner's next request to choose what to implement. Normal difficulty feels good to the owner. Preserve that baseline and focus on giving players different decisions and memorable moments across runs. Keep horizontal aiming manual, rewards permanent and play fully offline. Avoid daily chores, expiring rewards, ads, accounts and artificial waiting.
+Sections 1, 5 and 9 document approved v1.3 gameplay, section 2 covers v1.4 and section 3 covers v1.5. Preserve those rules and their regression checks in `checks.cpp` unless the owner requests changes. The other sections are proposals. Follow the owner's next request to choose what to implement. Normal difficulty feels good to the owner. Preserve that baseline and focus on giving players different decisions and memorable moments across runs. Keep horizontal aiming manual, rewards permanent and play fully offline. Avoid daily chores, expiring rewards, ads, accounts and artificial waiting.
 
 ### Suggested sequence
 
@@ -39,7 +39,7 @@ Sections 1, 5 and 9 document approved v1.3 gameplay and section 2 covers approve
 | 1.2 | Published with difficulties, coin chests, Locker, separate Dev app and tablet layout. |
 | 1.3 | Implemented and approved. Special waves, road objects and new zombies (1, 5, 9). |
 | 1.4 | Approved. Weapon evolutions and build variety (2). |
-| 1.5 | Boss encounters (3). |
+| 1.5 | Approved. Boss encounters (3). |
 | 1.6 | Changing environments, achievements and statistics (4, 7, 8). |
 | 1.7 | Overdrive and starting weapons (6, 10). |
 
@@ -47,7 +47,7 @@ Check current code and tags before relying on this snapshot. No release or publi
 
 ### 1. Special waves
 
-Announce a random event three seconds before every fifth wave in both modes. Avoid consecutive repeats and keep existing enemies on the road. Coordinate future boss waves so the two systems do not accidentally overlap.
+Announce a random event three seconds before waves 5, 15, 25 and so on in both modes. Avoid consecutive repeats and keep existing enemies on the road. Every tenth wave is reserved for a boss.
 
 - **Stampede** fills the road with tightly packed, weaker walkers.
 - **Blitz** sends only runners.
@@ -63,7 +63,7 @@ Mk 2, 3 and 4 require 3, 10 and 40 weapon upgrades respectively. Medkits do not 
 
 ### 3. Boss fights
 
-Consider a boss every tenth wave with clear attack warnings, destructible targets, coins and a special upgrade on victory.
+Rotate the three bosses below every tenth wave in both modes. Pause gates and Lane progress until victory. Keep attack warnings visible with effects disabled. Victory grants three chests worth of coins and one stackable armor charge that blocks one hit. Armor resets on restart.
 
 - **The Juggernaut** has two breakable shoulder plates, an exposed weak point and a telegraphed lane charge.
 - **The Mother** advances slowly while spawning smaller zombies, forcing the player to divide fire.

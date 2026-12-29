@@ -425,13 +425,20 @@ static void enduranceChecks() {
                 // Exercise late waves and checkpoint accounting independently of player skill.
                 g.immune = 1;
                 if (g.waves.elapsed < step) {
-                    assert(bool(g.waves.event) == (g.waves.level % 5 == 0));
+                    assert(bool(g.waves.event) == (g.waves.level % 10 == 5));
+                    assert(g.boss.active() == (g.waves.level % 10 == 0));
                     if (g.waves.event) {
                         assert(last != g.waves.event);
                         last = g.waves.event;
                     }
                 }
-                if (g.hasChest()) {
+                if (g.boss.active()) {
+                    for (auto &z : g.enemies)
+                        if (z.type >= BossLeft) {
+                            g.target = z.x;
+                            break;
+                        }
+                } else if (g.hasChest()) {
                     for (auto &c : g.chests)
                         if (c.hits && c.y < g.line())
                             g.target = c.x;
@@ -439,6 +446,7 @@ static void enduranceChecks() {
                     g.target = g.prop.x;
                 else
                     g.target = lane ? 299 : 180;
+                assert(g.time < 1200);
                 g.update();
                 if (g.screen == Screen::Evolve)
                     g.tap(180, g.center() + cardY(difficulty % 2));
@@ -576,7 +584,90 @@ static void evolutionChecks() {
         g.collide();
     assert(g.lane.remaining == 14 && !g.rings.count);
 }
+static void bossChecks() {
+    for (bool lane : {false, true})
+        for (int wave : {10, 20, 30, 40}) {
+            Game g;
+            g.laneMode = lane;
+            g.difficulty = 1;
+            g.start();
+            g.waves.level = wave - 1;
+            g.waves.elapsed = 17;
+            g.advanceWave();
+            assert(!g.waves.upcoming);
+            g.enemies.count = 0;
+            g.waves.elapsed = 20;
+            g.advanceWave();
+            assert(g.boss.active() && !g.waves.event && !g.waves.pack.count);
+            assert(g.record().wave == wave && g.waves.level == wave);
+            assert(g.boss.kind == (wave == 20   ? BossKind::Mother
+                                   : wave == 30 ? BossKind::Convoy
+                                                : BossKind::Juggernaut));
+            g.tap(330, 40);
+            g.update();
+            assert(!g.boss.tick && g.screen == Screen::Pause);
+            g.tap(180, g.center() + 65);
+            int cost = g.lane.remaining;
+            g.gateY = g.line();
+            g.gateDelay = 0;
+            g.immune = 30;
+            // Keep every section intact until the scripted destruction below.
+            for (auto &z : g.enemies)
+                z.hp = z.maxHp = 1000000;
+            g.x = g.target = 325;
+            for (int i = 0; i < 1300; ++i)
+                g.update();
+            assert(g.waves.level == wave && g.boss.active());
+            assert(!g.gun.upgrades && g.lane.remaining == cost && !g.hasChest());
+            auto destroy = [&](int type) {
+                for (auto &z : g.enemies)
+                    if (z.type == type) {
+                        z.hp = 0;
+                        g.moveEnemies();
+                        return;
+                    }
+                assert(false);
+            };
+            if (g.boss.kind != BossKind::Mother) {
+                int before = g.enemies.count;
+                destroy(BossLeft);
+                if (wave == 30)
+                    assert(g.enemies.count == before + 7);
+                assert(g.boss.active() && !g.wallet);
+                destroy(BossRight);
+                assert(g.boss.active() && !g.wallet);
+            }
+            destroy(BossCore);
+            assert(!g.boss.active() && g.victory > 0 && g.waves.level == wave + 1);
+            assert(g.wallet == 9 && g.runCoins == 9 && g.record().coins == 9 && g.armor == 1);
+            g.immune = 0;
+            g.hurt(20);
+            assert(!g.armor && g.hp == 100);
+            g.update();
+            assert(g.wallet == 9 && g.record().wave == wave + 1);
+            g.start();
+            assert(!g.boss.active() && !g.armor && !g.victory && g.wallet == 9);
+        }
+    for (int wave : {10, 20, 30})
+        for (bool dodge : {false, true}) {
+            Game g;
+            g.start();
+            g.waves.level = wave;
+            g.beginBoss();
+            for (int i = 0; i < 150; ++i)
+                g.updateBoss();
+            assert(g.boss.warning() && g.hp == 100 && g.boss.aim == 180);
+            if (wave == 20)
+                assert(g.enemies.count == 6);
+            if (dodge)
+                g.x = 310;
+            for (int i = 150; i < 246; ++i)
+                g.updateBoss();
+            assert(g.hp == (dodge ? 100 : wave == 10 ? 70 : 80));
+        }
+}
 int main() {
+    bossChecks();
     evolutionChecks();
     enduranceChecks();
     roleChecks();

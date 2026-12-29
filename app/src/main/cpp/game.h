@@ -31,7 +31,25 @@ enum Kind {
     Leaper,
     Medic,
     Volatile,
-    Golden
+    Golden,
+    BossLeft,
+    BossCore,
+    BossRight
+};
+enum class BossKind { Juggernaut, Mother, Convoy };
+inline constexpr const char *bossNames[] = {"JUGGERNAUT", "THE MOTHER", "THE CONVOY"};
+struct Boss {
+    static constexpr int lockOn = 150, windup = 72, strike = lockOn + windup, impact = strike + 24,
+                         cycle = impact + 36;
+    static constexpr int coreMask = 1 << (BossCore - BossLeft);
+    BossKind kind = BossKind::Juggernaut;
+    static BossKind at(int wave) { return BossKind((wave / 10 - 1) % 3); }
+    float x = 180, y = 186, previousX = 180, previousY = 186, aim = 180, travel = 0;
+    int tick = 0, parts = 0, unit = 0;
+    bool active() const { return parts != 0; }
+    bool warning() const { return tick >= lockOn && tick < strike; }
+    float reach() const { return kind == BossKind::Juggernaut ? 61 : 36; }
+    float partX(int type) const { return x + (type - BossCore) * 42; }
 };
 constexpr float roadSpeed = 52, roadPeriod = 96;
 enum Prop { Barrel, Car, Transformer, Barricade, Ammo };
@@ -243,6 +261,14 @@ struct Game {
     void supply();
     void kill(Zombie &z);
     Waves waves;
+    Boss boss;
+    int armor = 0;
+    float victory = 0;
+    void beginBoss();
+    void addBossPart(int type, int hp);
+    void updateBoss();
+    void resolveBoss(int destroyed);
+    void releasePack(float px, float py, int count);
     float roadOffset = 0;
     RoadObject prop;
     int objects = 0;

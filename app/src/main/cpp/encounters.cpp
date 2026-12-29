@@ -120,7 +120,12 @@ static void planPack(Game &game) {
 
 void Game::advanceWave() {
     auto &w = waves;
-    if (w.level % 5 == 4 && w.elapsed >= 17 && !w.upcoming) {
+    if (boss.active())
+        return;
+    // Reserve room for all three targets before starting a boss wave.
+    if (w.level % 10 == 9 && w.elapsed + step >= 20 && enemies.count > int(enemies.data.size()) - 3)
+        return;
+    if (w.level % 10 == 4 && w.elapsed >= 17 && !w.upcoming) {
         // Draw uniformly without repeating the preceding event.
         int pick = 1 + random(w.lastEvent ? 6 : 7);
         if (w.lastEvent && pick >= w.lastEvent)
@@ -128,7 +133,7 @@ void Game::advanceWave() {
         w.upcoming = Event(pick);
     }
     if ((w.elapsed += step) >= 20) {
-        if (w.event || w.upcoming) {
+        if (w.event || w.upcoming || w.level % 10 == 9) {
             w.cursor = w.pack.count = 0;
             w.spawn = 0;
             w.event = w.upcoming;
@@ -143,6 +148,10 @@ void Game::advanceWave() {
         w.elapsed -= 20;
         ++w.level;
         record().wave = std::max(record().wave, w.level);
+        if (w.level % 10 == 0) {
+            beginBoss();
+            return;
+        }
     }
     if (w.event == SideRush)
         return;
@@ -246,6 +255,13 @@ void Game::flank() {
 void Game::hurt(int loss) {
     if (immune > 0)
         return;
+    if (armor) {
+        --armor;
+        immune = .62f;
+        burst(x, line(), 18, 0x55e6ef);
+        cues |= Upgrade;
+        return;
+    }
     hp = std::max(0, hp - loss);
     immune = .62f;
     shake = .2f;
@@ -254,6 +270,7 @@ void Game::hurt(int loss) {
         screen = Screen::Lost;
 }
 void Game::moveEnemies() {
+    int destroyed = 0;
     goldTime -= step;
     for (const auto &p : puddles)
         if (p.grace <= 0 && std::abs(p.x - x) < 31 && std::abs(p.y - line()) < 20)
@@ -263,14 +280,18 @@ void Game::moveEnemies() {
         if (z.hp <= 0) {
             Zombie dead = z;
             enemies.erase(i);
+            if (dead.type >= BossLeft)
+                destroyed |= 1 << (dead.type - BossLeft);
             // Children enter after grid queries and cannot split again.
             if (dead.type == Splitter && dead.y < line() - 45 &&
-                enemies.count + 2 <= int(enemies.data.size()))
+                enemies.count + 2 <= int(enemies.data.size()) - int(boss.active()))
                 for (int side : {-1, 1})
                     spawnZombie(std::clamp(dead.x + side * 12, 32.f, 328.f), dead.y, Small,
                                 dead.speed * 1.25f);
             continue;
         }
+        if (z.type >= BossLeft)
+            continue;
         z.previousX = z.x;
         z.previousY = z.y;
         bool blocked = prop.hits && prop.type == Barricade &&
@@ -318,5 +339,7 @@ void Game::moveEnemies() {
         } else if (z.y > height + 22)
             enemies.erase(i);
     }
+    if (destroyed)
+        resolveBoss(destroyed);
 }
 } // namespace mile
