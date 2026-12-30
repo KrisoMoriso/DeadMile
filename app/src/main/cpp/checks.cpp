@@ -111,8 +111,8 @@ static void multishotChecks() {
     g.crate = {};
     g.crate.delay = 0;
     g.supply();
-    assert(g.crate.hits == 3 && g.crate.spread);
-    for (int i = 0; i < 3; ++i)
+    assert(g.crate.hits == 9 && g.crate.spread);
+    for (int i = 0; i < 9; ++i)
         g.bullets.add({g.crate.x, g.crate.y + 4, 0, -300, 10, 1, {}});
     g.collide();
     assert(g.shotCount() == 5 && g.crate.boost == 6);
@@ -121,7 +121,7 @@ static void multishotChecks() {
     assert(g.shotCount() == 3 && !g.gun.available(2));
     g.crate.delay = 0;
     g.supply();
-    assert(g.crate.hits == 3 && !g.crate.spread);
+    assert(g.crate.hits == 9 && !g.crate.spread);
 }
 static void modeChecks() {
     Game g;
@@ -140,7 +140,7 @@ static void modeChecks() {
         hit();
     assert(g.gun.pellets == 1 && g.lane.remaining == 1);
     hit();
-    assert(g.gun.pellets == 2 && g.lane.remaining == 40 && g.lane.items[0] == 0);
+    assert(g.gun.pellets == 2 && g.lane.remaining == 35 && g.lane.items[0] == 0);
     for (int i = 0; i < 60; i++) {
         int count = g.lane.remaining;
         for (int j = 0; j < count; j++)
@@ -175,11 +175,11 @@ static void progressionChecks() {
         int balance = g.wallet;
         for (int i = 0; i < 360; i++)
             g.dropCoins();
-        assert(g.chests[0].hits == 6);
-        for (int i = 0; i < 6; i++) {
+        assert(g.chests[0].hits == 9);
+        for (int i = 0; i < 9; i++) {
             g.bullets.add({g.chests[0].x, g.chests[0].y + 5, 0, -470, 999, 7, {}});
             g.collide();
-            if (i < 5)
+            if (i < 8)
                 assert(g.wallet == balance);
         }
         int reward = 1 + 2 * d;
@@ -448,6 +448,8 @@ static void enduranceChecks() {
                     g.target = lane ? 299 : 180;
                 assert(g.time < 1200);
                 g.update();
+                if (g.reward[0] >= 0)
+                    g.tap(180, g.center() + cardY(0));
                 if (g.screen == Screen::Evolve)
                     g.tap(180, g.center() + cardY(difficulty % 2));
                 peak = std::max(peak, g.enemies.count);
@@ -604,9 +606,10 @@ static void bossChecks() {
             assert(g.boss.kind == (wave == 15   ? BossKind::Mother
                                    : wave == 20 ? BossKind::Convoy
                                                 : BossKind::Juggernaut));
+            int opening = g.boss.tick;
             g.tap(330, 40);
             g.update();
-            assert(!g.boss.tick && g.screen == Screen::Pause);
+            assert(g.boss.tick == opening && g.screen == Screen::Pause);
             g.tap(180, g.center() + 65);
             int cost = g.lane.remaining;
             g.gateY = g.line();
@@ -641,6 +644,16 @@ static void bossChecks() {
             destroy(BossCore);
             assert(!g.boss.active() && g.victory > 0 && g.waves.level == wave + 1);
             assert(g.wallet == 9 && g.runCoins == 9 && g.record().coins == 9 && g.armor == 1);
+            assert(g.screen == Screen::Evolve && g.reward[0] != g.reward[1]);
+            for (int id : g.reward)
+                assert(id == 0 || id == 1 || id == 3 || id == 4);
+            auto offered = g.reward;
+            g.screen = Screen::Pause;
+            g.tap(180, g.center() + 65);
+            assert(g.screen == Screen::Evolve && offered == g.reward);
+            g.tap(180, g.center() + cardY(lane));
+            assert(g.gun.upgrades == 1 && g.screen == Screen::Play && g.reward[0] < 0);
+            assert(g.lane.remaining == cost);
             g.immune = 0;
             g.hurt(20);
             assert(!g.armor && g.hp == 100);
@@ -655,14 +668,14 @@ static void bossChecks() {
             g.start();
             g.waves.level = wave;
             g.beginBoss();
-            for (int i = 0; i < 150; ++i)
+            while (g.boss.tick < Boss::lockOn)
                 g.updateBoss();
             assert(g.boss.warning() && g.hp == 100 && g.boss.aim == 180);
             if (wave == 15)
                 assert(g.enemies.count == 6);
             if (dodge)
                 g.x = 310;
-            for (int i = 150; i < 246; ++i)
+            for (int i = Boss::lockOn; i < Boss::impact; ++i)
                 g.updateBoss();
             assert(g.hp == (dodge ? 100 : wave == 10 ? 70 : 80));
         }
@@ -792,7 +805,7 @@ static void expansionChecks() {
     auto &b = g.boss;
     begin(25);
     int fast = b.recoverySkip();
-    advance(Boss::lockOn);
+    advance(Boss::lockOn - b.tick);
     g.bullets.add({180, 190, 0, -300, 10, 1, {}});
     g.collide();
     assert(g.run.damage == 20 && g.numbers[0].value == 20);
@@ -806,7 +819,7 @@ static void expansionChecks() {
     remove(BossCore);
     assert(!b.active() && !g.enemies.count && g.waves.level == 26);
     begin(30);
-    advance(Boss::cycle);
+    advance(Boss::cycle - b.tick);
     assert(b.attacker == BossRight);
     remove(BossLeft);
     advance(89);
@@ -820,11 +833,13 @@ static void expansionChecks() {
     remove(BossLeft);
     assert(!b.active() && g.armor == 1);
     begin(35);
-    advance(Boss::lockOn);
+    advance(Boss::lockOn - b.tick);
     assert(b.slams == 1);
     remove(BossLeft);
     assert(b.slams == 1);
-    advance(Boss::cycle);
+    advance(Boss::strike + 12 - b.tick);
+    assert(b.followUp);
+    advance(Boss::lockOn - b.tick);
     assert(b.slams == 2 && b.width == 26);
     remove(BossRight);
     b.tick = Boss::lockOn - 1;
@@ -842,11 +857,335 @@ static void expansionChecks() {
     remove(BossCore);
     assert(g.waves.level == 36 && g.armor == 1);
     begin(40);
-    assert(b.haste == 12);
+    assert(b.haste == 36);
     begin(340);
-    assert(b.haste == 60);
+    assert(b.haste == 66);
 }
+static void attackChecks() {
+    Game g;
+    g.effects = false;
+    g.difficulty = 1;
+    auto &b = g.boss;
+    auto begin = [&](int wave) {
+        g.start();
+        g.waves.level = wave;
+        g.beginBoss();
+    };
+    auto advanceTo = [&](int tick) {
+        assert(b.tick <= tick);
+        for (int n = tick - b.tick; n > 0; --n)
+            g.updateBoss();
+        assert(b.tick == tick);
+    };
+    bool sawPair = false, sawSingle = false, sawDouble = false;
+    for (int wave : {10, 15, 20, 25, 30, 35}) {
+        int first = -1, recovery = -1;
+        bool variedStart = false, variedRecovery = false;
+        for (int seed = 1; seed <= 32; ++seed) {
+            g.seed = seed * 7919;
+            begin(wave);
+            if (first < 0)
+                first = b.tick;
+            variedStart |= b.tick != first;
+            advanceTo(Boss::lockOn);
+            if (wave == 15)
+                assert(b.callingFlanks());
+            if (wave == 20) {
+                assert(g.enemies.count == 9);
+                for (int i = 3; i < 9; ++i)
+                    assert(g.enemies[i].type == Runner);
+            }
+            if (wave == 30) {
+                sawPair |= b.paired();
+                sawSingle |= !b.paired();
+            }
+            float locked = b.strikeX(0);
+            g.x = 310;
+            for (int tick = 0; tick < Boss::windup; ++tick) {
+                assert(b.warning() && b.strikeX(0) == locked && g.hp == 100);
+                g.updateBoss();
+            }
+            assert(!b.warning() && b.tick == Boss::strike);
+            if (wave == 15) {
+                int left = 0, right = 0;
+                for (auto &z : g.enemies) {
+                    if (z.entryX != 0)
+                        (z.x < 180 ? left : right)++;
+                }
+                assert(left && right && left + right == 5 && !b.callingFlanks());
+            }
+            if (wave == 30 && b.paired()) {
+                assert(b.strikeX(1) - b.strikeX(0) == 176);
+                g.x = b.strikeX(seed % 2);
+                advanceTo(Boss::impact);
+                assert(g.hp == 80 && b.partY(BossLeft) == g.line() &&
+                       b.partY(BossRight) == g.line());
+            }
+            if (wave == 35) {
+                advanceTo(Boss::strike + 11);
+                g.updateBoss();
+                assert(b.followUp && b.tick < Boss::lockOn);
+                advanceTo(Boss::lockOn);
+                assert(b.warning() && b.aim == 310);
+                g.x = 35;
+                advanceTo(Boss::strike);
+                assert(g.hp == 100);
+            }
+            advanceTo(Boss::cycle - 1);
+            g.updateBoss();
+            assert(b.tick < Boss::lockOn);
+            if (recovery < 0)
+                recovery = b.tick;
+            variedRecovery |= b.tick != recovery;
+            if (b.followUp) {
+                assert(wave == 10);
+                sawDouble = true;
+                advanceTo(Boss::lockOn);
+                assert(b.warning() && b.aim > locked);
+                advanceTo(Boss::cycle - 1);
+                g.updateBoss();
+                assert(!b.followUp);
+            }
+        }
+        assert(variedStart && variedRecovery);
+    }
+    assert(sawPair && sawSingle && sawDouble);
+}
+
+static void earlyBalanceChecks() {
+    Game g;
+    for (int difficulty = 0; difficulty < 3; ++difficulty) {
+        g.difficulty = difficulty;
+        g.start();
+        // Leave only the medkit available to check the eligibility boundary without luck.
+        g.gun.damage = Weapon::maxDamage;
+        g.gun.rate = Weapon::maxRate;
+        g.gun.speed = Weapon::maxSpeed;
+        g.gun.pellets = Weapon::maxPermanentShots;
+        g.gun.pierce = Weapon::maxPierce;
+        g.hp = 76;
+        assert(g.rollUpgrade(g.gun, -1, false) == -1);
+        g.hp = 75;
+        assert(g.rollUpgrade(g.gun, -1, false) == 7);
+        g.grant(7);
+        assert(g.hp == 100 - 5 * difficulty && g.gun.upgrades == 0);
+    }
+
+    g.difficulty = 1;
+    g.start();
+    int previous = 0;
+    for (int wave = 1; wave <= 16; ++wave) {
+        auto &w = g.waves;
+        w.level = wave;
+        // Sample the pack planner directly, including depths normally occupied by bosses.
+        for (int attempt = 0; attempt < 64; ++attempt) {
+            g.enemies.count = 0;
+            w.spawn = 0;
+            w.elapsed = 0;
+            w.cursor = w.pack.count;
+            g.advanceWave();
+            if (w.shape == SplitPack)
+                break;
+        }
+        assert(w.shape == SplitPack);
+        assert(w.pack.count >= previous && (!previous || w.pack.count - previous <= 6));
+        if (wave == 8)
+            assert(w.pack.count == 50);
+        if (wave >= 15)
+            assert(w.pack.count == 76);
+        previous = w.pack.count;
+    }
+}
+
+static void pressureChecks() {
+    Game g;
+    g.start();
+    assert(g.gun.crateHits(true) == 9 && g.gun.crateHits(false) == 3);
+    g.gun.rate = 10;
+    g.gun.pellets = 2;
+    g.chestDelay = g.crate.delay = 0;
+    g.dropCoins();
+    g.supply();
+    auto &chest = g.chests[0];
+    assert(chest.required == 30 && chest.hits == 30 && g.crate.required == 10);
+    g.gun.rate = 20;
+    g.gun.pellets = 3;
+    assert(g.gun.crateHits(true) == 90);
+    g.gun.rate = 32;
+    assert(g.gun.crateHits(true) == 144 && g.gun.crateHits(false) == 48);
+    g.dropCoins();
+    g.supply();
+    assert(chest.hits == 30 && g.crate.hits == 10);
+    for (int i = 0; i < 30; ++i) {
+        g.bullets.add({chest.x, chest.y + 4, 0, -300, 10, 7, {}});
+        g.collide();
+        assert(chest.hits == 29 - i && g.runCoins == (i == 29));
+    }
+
+    g.start();
+    g.waves.level = 2;
+    g.crate.x = 307;
+    g.crate.y = 60;
+    g.crate.hits = 3;
+    g.chestDelay = 0;
+    g.dropCoins();
+    assert(g.chests[0].x == 56 && g.crate.x == 307);
+    g.crate = {};
+    g.crate.delay = 0;
+    g.supply();
+    assert(g.crate.x == 307 && g.chests[0].x == 56);
+
+    for (int d = 0; d < 3; ++d) {
+        g.difficulty = d;
+        g.start();
+        g.waves.level = 21;
+        int largest = 0;
+        for (int i = 0; i < 60; ++i) {
+            g.waves.elapsed = g.waves.spawn = 0;
+            g.waves.cursor = g.waves.pack.count;
+            g.advanceWave();
+            largest = std::max(largest, g.waves.pack.count);
+            if (!i)
+                continue;
+            int roles = 0;
+            for (auto &p : g.waves.pack)
+                roles += p.kind >= Splitter;
+            assert(roles >= 1 + d && roles <= 3);
+        }
+        constexpr int peak[] = {70, 76, 82};
+        assert(largest == peak[d]);
+
+        g.start();
+        g.waves.level = 25;
+        for (int i = 0; i < 200; ++i) {
+            g.ambush = {};
+            g.ambush.delay = 0;
+            g.flank();
+            if (g.ambush.both)
+                break;
+        }
+        assert(g.ambush.warns(-1) && g.ambush.warns(1));
+        for (int i = 0; i < 50; ++i)
+            g.flank();
+        assert(!g.enemies.count);
+        g.flank();
+        g.flank();
+        assert(g.enemies.count == 2 && g.enemies[0].x + g.enemies[1].x == 360);
+
+        g.start();
+        g.waves.level = 15;
+        g.armor = Game::maxArmor;
+        g.beginBoss();
+        assert(g.boss.unit == 225 + 45 * d);
+        assert(g.boss.tick >= 0 && g.boss.tick < Boss::lockOn);
+        g.enemies[0].hp = 0;
+        g.moveEnemies();
+        assert(g.armor == 3 && g.runCoins == 3 * chestRewards[d] && g.reward[0] >= 0);
+    }
+}
+
+static void balanceChecks() {
+    Game g;
+    g.start();
+    assert(g.damage() == 10 && g.scaledHealth(17) == 17);
+    g.gun.apply(3);
+    assert(g.gun.damage == 10.5f && g.gun.speed == 555);
+    g.gun.apply(3);
+    assert(g.damage() == 11);
+    g.gun.apply(5);
+    assert(g.damage() == 14 && g.gun.rate == 5.5f);
+    g.gun.apply(6);
+    assert(g.damage() == 13 && g.gun.rate == 6.5f);
+    g.gun.apply(1);
+    assert(g.gun.rate == 7);
+    for (bool lane : {false, true}) {
+        g.laneMode = lane;
+        for (int w = 1; w <= 100; ++w) {
+            g.waves.level = w;
+            g.difficulty = 2;
+            int hard = g.scaledHealth(17, true);
+            assert(hard == g.scaledHealth(17));
+            g.difficulty = 1;
+            g.enemies.count = 0;
+            g.spawnZombie(180, 100, Walker, 60);
+            int life = g.enemies[0].hp;
+            int original = g.scaledHealth(17);
+            assert(life >= original && life <= hard);
+            if (w == 1)
+                assert(life == 17);
+            if (w >= 5) {
+                int target = original + (original + 2) / 4;
+                assert(life == std::max(original, std::min(target, hard - 1)));
+                if (w >= 31)
+                    assert(life == target);
+            }
+        }
+        for (int w : {10, 18, 31, 100, 180, 240, 400}) {
+            g.waves.level = w;
+            g.difficulty = 0;
+            int easy = g.scaledHealth(17);
+            g.difficulty = 1;
+            int normal = g.scaledHealth(17);
+            g.difficulty = 2;
+            assert(easy < normal && normal < g.scaledHealth(17));
+            int hp = g.scaledHealth(62);
+            ++g.waves.level;
+            assert(hp < g.scaledHealth(62) && hp < 10000000);
+        }
+        g.start();
+        g.gun.upgrades = 9;
+        g.offerReward();
+        g.tap(180, g.center() + cardY(0));
+        assert(g.gun.upgrades == 10 && g.screen == Screen::Evolve && g.reward[0] < 0);
+        g.tap(180, g.center() + cardY(1));
+        assert(g.mods.taken == 1 && g.screen == Screen::Play);
+    }
+    g.start();
+    g.gun.upgrades = 3;
+    g.selected = 0;
+    g.gun.damage = Weapon::maxDamage;
+    g.gun.pellets = Weapon::maxPermanentShots;
+    g.gun.speed = Weapon::maxSpeed;
+    g.gun.rate = Weapon::maxRate;
+    g.gun.pierce = Weapon::maxPierce;
+    for (int i = 0; i < 7; ++i)
+        g.gun.apply(i);
+    assert(g.gun.rate == 32 && g.gun.damage == 999999 && g.gun.upgrades == 3);
+    g.crate.boost = 6;
+    assert(g.damage() == 1999998);
+    g.offerReward();
+    g.refreshLane();
+    assert(g.reward[0] < 0 && g.lane.items[0] < 0);
+    g.gun.pierce--;
+    g.refreshLane();
+    assert(g.lane.items[0] == 4 && g.lane.items[1] < 0);
+    g.offerReward();
+    assert(g.reward[0] == 4 && g.reward[1] < 0);
+    g.tap(180, g.center() + cardY(1));
+    assert(g.screen == Screen::Evolve);
+    g.tap(180, g.center() + cardY(0));
+    assert(g.lane.items[0] < 0 && g.gun.pierce == 6);
+    g.laneMode = false;
+    g.gateDelay = step;
+    g.gates();
+    assert(g.gateY < 0);
+    g.gun.rate -= .5f;
+    g.gateDelay = step;
+    g.gates();
+    assert(g.left == 1 && g.right < 0);
+    g.gateY = g.line();
+    g.gates();
+    assert(g.gun.rate == Weapon::maxRate);
+    g.waves.level = 25;
+    g.beginBoss();
+    assert(g.boss.unit > 0 && g.enemies[2].hp == 3 * g.boss.unit);
+}
+
 int main() {
+    attackChecks();
+    earlyBalanceChecks();
+    pressureChecks();
+    balanceChecks();
     expansionChecks();
     statsChecks();
     bossChecks();
@@ -905,7 +1244,7 @@ int main() {
     g.start();
     for (int i = 0; i < 340; i++)
         g.update();
-    assert(g.gun.damage == 13);
+    assert(g.gun.damage == 11);
     for (int k = 0; k < 4; k++) {
         g.start();
         g.seed = 313 + k;

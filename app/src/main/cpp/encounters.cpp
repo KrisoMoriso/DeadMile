@@ -7,15 +7,24 @@ static void planPack(Game &game) {
     if (w.packs)
         w.shape = Formation((int(w.shape) + 1 + game.random(3)) % 4);
     w.speed = (w.shape == Rush ? 102.f : 62.f) + std::min(w.level * 4, 84) + 6 * game.difficulty;
-    int depth = std::min(5, w.level / 2);
-    int rows = (w.shape == Cluster     ? 5
-                : w.shape == SplitPack ? 2
-                : w.shape == Rush      ? 4
-                                       : 3) +
-               depth;
+    // Round the number of enemies after scaling each formation. Reach the original maximum at
+    // wave 15.
+    const int baseRows = w.shape == Cluster     ? 5
+                         : w.shape == SplitPack ? 2
+                         : w.shape == Rush      ? 4
+                                                : 3;
+    const float depth = 5.f * std::min(w.level - 1, 14) / 14;
+    const float rows = baseRows + depth;
+    auto packSize = [](float count) { return int(count + .5f); };
     w.cursor = w.pack.count = 0;
     float anchor = w.packs++ == 0 ? 102.f : 65.f + game.random(231);
+    // Lane already funnels enemies into a narrower road and offers no medkits.
+    const int density = game.difficulty + (game.laneMode ? 0 : 1);
     auto crowd = [&](int count, float center, float limit, int bombers, int heavies) {
+        // Preserve the introductory pack and scripted event sizes. A split pack
+        // peaks at 36 + 46 on Hard.
+        if (!w.event && w.packs > 1)
+            count += (count * density + 5) / 10;
         float radius = std::sqrt(float(count)) * (w.shape == Rush ? 12.f : 14.f);
         float rx = std::min(limit, radius * (.86f + game.random(39) * .01f));
         float ry = radius * radius / rx;
@@ -58,22 +67,22 @@ static void planPack(Game &game) {
     if (!w.event || w.event == GoldRush)
         switch (w.shape) {
         case Cluster:
-            crowd(3 * rows, anchor, 100, 2, heavy);
+            crowd(packSize(3 * rows), anchor, 100, 2, heavy);
             break;
         case SplitPack:
-            crowd(4 * rows, 98, 60, 1, heavy);
-            crowd(5 * rows, 262, 60, 1, 2 * heavy);
+            crowd(packSize(4 * rows), 98, 60, 1, heavy);
+            crowd(packSize(5 * rows), 262, 60, 1, 2 * heavy);
             break;
         case Rush:
-            crowd(3 * rows, anchor, 90, 1, 0);
+            crowd(packSize(3 * rows), anchor, 90, 1, 0);
             break;
         case Swarm:
-            crowd(rows < 5 ? rows * rows : 9 * rows - 20, anchor, 140, 2, heavy);
+            crowd(packSize(rows < 5 ? rows * rows : 9 * rows - 20), anchor, 140, 2, heavy);
             break;
         }
-    auto eventPack = [&](int size, Kind kind, float pace) {
+    auto eventPack = [&](float count, Kind kind, float pace) {
         w.pack.count = 0;
-        crowd(size, anchor, 135, 0, 0);
+        crowd(packSize(count), anchor, 135, 0, 0);
         for (auto &p : w.pack)
             p.kind = kind;
         w.speed = pace + std::min(w.level * 4, 84) + 6 * game.difficulty;
@@ -105,17 +114,30 @@ static void planPack(Game &game) {
     std::sort(w.pack.begin(), w.pack.end(),
               [](const Arrival &a, const Arrival &b) { return a.behind < b.behind; });
     if (!w.event && w.packs >= 2) {
-        // Replace a regular unit, preserving bomber chains and pack size.
+        // Preserve bombers and heavies. Spread specialists across the pack depth.
         constexpr Kind roles[] = {Splitter, Volatile, Shield, Leaper, Medic};
-        Kind role = w.packs % 15 == 0 ? Golden : roles[(w.packs - 2) % 5];
-        for (auto &p : w.pack)
-            if (p.kind == Walker || p.kind == Runner) {
-                p.kind = role;
-                break;
+        constexpr Kind support[] = {Shield, Leaper, Medic};
+        int count = std::clamp(density + int(w.packs % 2 == 0), 1, 3);
+        Kind first = w.packs % 15 == 0 ? Golden : roles[(w.packs - 2) % 5];
+        int next = w.packs % 3;
+        for (int i = 0; i < count; ++i) {
+            if (support[next % 3] == first)
+                ++next;
+            Kind role = i ? support[next++ % 3] : first;
+            for (int j = i * w.pack.count / count; j < w.pack.count; ++j) {
+                auto &p = w.pack[j];
+                if (p.kind == Walker || p.kind == Runner) {
+                    p.kind = role;
+                    break;
+                }
             }
+        }
     }
     float length = w.pack[w.pack.count - 1].behind - w.pack[0].behind;
-    w.spawn += std::max(29.f * rows, length) / w.speed + std::max(.28f, 1.35f - .13f * w.level);
+    // Retain the previous minimum spacing so smaller packs do not spawn faster.
+    const int spacingRows = baseRows + std::min(5, w.level / 2);
+    w.spawn +=
+        std::max(29.f * spacingRows, length) / w.speed + std::max(.28f, 1.35f - .13f * w.level);
 }
 
 void Game::advanceWave() {
@@ -170,10 +192,22 @@ void Game::advanceWave() {
     }
 }
 
-int Game::scaledHealth(int base) const {
-    constexpr float growthRate[] = {1.66f, 1.76f, 1.92f};
-    float growth = std::pow(growthRate[difficulty], float(std::min(waves.level - 1, 30)));
-    return int(std::min(1.e7f, base * growth));
+int Game::scaledHealth(int base, bool zombie) const {
+    // Ease the acceleration after wave 31 without a jump in health or slope.
+    constexpr float classic[] = {.65f, 1.f, 1.45f};
+    constexpr float lanePressure[] = {.24f, .32f, .43f};
+    const float w = waves.level - 1;
+    const float late = std::max(0.f, w - 30);
+    const auto &pressure = laneMode ? lanePressure : classic;
+    const float ramp = .15f * w + .011f * w * w - .007f * late * late;
+    auto hp = [&](int d) { return int(std::min(1.e7f, base * (1 + pressure[d] * ramp))); };
+    int life = hp(difficulty);
+    if (!zombie || difficulty != 1)
+        return life;
+    // Ramp to +25% by wave five, keeping Normal below Hard where the curves
+    // are still close. Road object damage and boss durability use separate rules.
+    int bonus = (life * std::min(waves.level - 1, 4) + 8) / 16;
+    return life + std::min(bonus, std::max(0, hp(2) - life - 1));
 }
 void Game::placeObject() {
     if (prop.hits || waves.packs % 3 != 1)
@@ -220,7 +254,7 @@ void Game::spawnZombie(float px, float py, Kind kind, float speed, float entryX)
     // Indexed by Kind. Golden carriers and leapers separate from their packs.
     constexpr int vitality[] = {17, 10, 62, 12, 6, 9, 14, 54, 13, 16, 14, 12};
     static_assert(std::size(vitality) == Golden + 1);
-    int life = scaledHealth(vitality[kind]);
+    int life = scaledHealth(vitality[kind], true);
     float r = kind == Heavy    ? 14.f
               : kind == Shield ? 12.f
               : kind == Runner ? 8.f
@@ -241,17 +275,24 @@ void Game::flank() {
         return;
     if (!a.pending) {
         a.side = random(2) ? 1 : -1;
+        a.both = waves.level >= 3 && random(laneMode ? 20 : 10) <= difficulty;
         a.pending = raid ? 10 : std::min(5, 2 + waves.level / 3);
         a.delay = .85f;
         return;
     }
-    float exit = 180 + a.side * (114 - random(64));
-    spawnZombie(180 + a.side * 168, doorY(a.side), Walker, 74 + std::min(56, waves.level * 4),
-                exit);
+    auto enter = [&](int side) {
+        float exit = 180 + side * (114 - random(64));
+        spawnZombie(180 + side * 168, doorY(side), Walker, 74 + std::min(56, waves.level * 4),
+                    exit);
+    };
+    enter(a.side);
+    if (a.both)
+        enter(-a.side);
     a.open = .45f;
     a.delay = --a.pending ? (raid ? .14f : .32f)
-              : raid      ? .38f
-                          : std::max(3.5f, 7.f - waves.level * .25f);
+              : raid
+                  ? .38f
+                  : std::max((laneMode ? 3.5f : 3.f) - .5f * difficulty, 6.f - waves.level * .25f);
 }
 void Game::hurt(int loss) {
     if (immune > 0)

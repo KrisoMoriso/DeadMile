@@ -73,6 +73,7 @@ void Game::start() {
     boss = {};
     armor = 0;
     victory = 0;
+    reward = {-1, -1};
     roadOffset = 0;
     prop = {};
     objects = 0;
@@ -115,6 +116,12 @@ void Game::tap(float px, float py) {
     case Screen::Evolve:
         for (int i = 0; i < 2; ++i)
             if (std::abs(px - 180) < 152 && std::abs(y - cardY(i)) < 60) {
+                if (reward[0] >= 0) {
+                    if (reward[i] < 0)
+                        break;
+                    claimReward(i);
+                    break;
+                }
                 mods.choose(i);
                 cues |= Upgrade;
                 screen = Screen::Play;
@@ -153,7 +160,7 @@ void Game::tap(float px, float py) {
         break;
     case Screen::Pause:
         if (button(65)) {
-            screen = gun.tier() > mods.taken + 2 ? Screen::Evolve : Screen::Play;
+            screen = reward[0] >= 0 || gun.tier() > mods.taken + 2 ? Screen::Evolve : Screen::Play;
         } else if (button(124)) {
             previous = screen;
             screen = Screen::Settings;
@@ -197,57 +204,99 @@ void Game::equipPreview() {
 }
 bool Weapon::available(int i) const {
     switch (i) {
+    case 0:
+        return damage < maxDamage;
     case 1:
-    case 6:
-        return rate < 26;
+        return rate < maxRate;
     case 2:
         return pellets < maxPermanentShots;
     case 3:
-        return speed < 1150;
+        return speed < maxSpeed && damage < maxDamage;
     case 4:
-        return pierce < 6;
+        return pierce < maxPierce;
+    // Trade-offs need room for the full advertised benefit.
     case 5:
-        return rate > 4;
+        return rate > 4 && damage <= maxDamage - 3;
+    case 6:
+        return rate <= maxRate - 1;
     default:
-        return true;
+        return false;
     }
 }
 void Weapon::apply(int i) {
-    if (i == 2 && !available(i))
+    if (!available(i))
         return;
     ++upgrades;
-    constexpr float scale[] = {1.3f, 1, .85f, 1.10f, 1, 1.65f, .85f, 1};
-    damage = std::clamp(int(damage * scale[i] + .5f), 2, 999999);
+    constexpr float gain[] = {1, 0, -1, .5f, 0, 3, -1};
+    damage = std::clamp(damage + gain[i], 2.f, maxDamage);
     if (i == 1 || i == 6)
-        rate = std::min(32.f, rate * (i == 1 ? 1.25f : 1.50f));
+        rate = std::min(maxRate, rate + (i == 1 ? .5f : 1.f));
     if (i == 2)
         ++pellets;
     if (i == 3)
-        speed *= 1.3f;
+        speed = std::min(maxSpeed, speed + 85);
     if (i == 4)
         ++pierce;
     if (i == 5)
-        rate *= .8f;
+        rate -= .5f;
 }
+
+int Game::rollUpgrade(const Weapon &weapon, int avoid, bool positiveOnly) {
+    int choices[8], n = 0;
+    for (int i = 0; i < (positiveOnly ? 5 : 8); ++i) {
+        if (i == avoid || (positiveOnly && i == 2))
+            continue;
+        if (i == 7 ? hp <= 75 : weapon.available(i))
+            choices[n++] = i;
+    }
+    return n ? choices[random(n)] : -1;
+}
+
+void Game::offerReward() {
+    reward[0] = rollUpgrade(gun, -1, true);
+    reward[1] = rollUpgrade(gun, reward[0], true);
+    if (reward[0] >= 0)
+        screen = Screen::Evolve;
+}
+
+void Game::claimReward(int i) {
+    grant(reward[i]);
+    reward = {-1, -1};
+    if (laneMode)
+        refreshLane();
+    else if (gateY > 0) {
+        // A frozen gate may have become obsolete during the boss fight.
+        if (left != 7 && !gun.available(left))
+            left = rollUpgrade(gun, right, false);
+        if (right != 7 && !gun.available(right))
+            right = rollUpgrade(gun, left, false);
+        if (left < 0)
+            std::swap(left, right);
+        if (left < 0) {
+            gateY = -100;
+            gateDelay = 4.5f;
+        }
+    }
+    screen = Screen::Play;
+    checkEvolution();
+}
+
 void Game::gates() {
     if (gateDelay > 0) {
         gateDelay -= step;
         if (gateDelay > 0)
             return;
-        auto roll = [&](int avoid) {
-            int id;
-            do {
-                id = random(hp <= 75 ? 8 : 7);
-            } while (id == avoid || !gun.available(id));
-            return id;
-        };
-        left = selected < 0 ? 2 : roll(-1);
-        right = selected < 0 ? 0 : roll(left);
+        left = selected < 0 ? 2 : rollUpgrade(gun, -1, false);
+        if (left < 0) {
+            gateDelay = 4.5f;
+            return;
+        }
+        right = selected < 0 ? 0 : rollUpgrade(gun, left, false);
         gateY = 48;
     }
     gateY += step * (line() - 48) / 3.3f;
     if (gateY >= line()) {
-        grant(x < 180 ? left : right);
+        grant(x < 180 || right < 0 ? left : right);
         gateY = -100;
         gateDelay = 4.5f;
     }
@@ -255,7 +304,7 @@ void Game::gates() {
 void Game::grant(int id) {
     selected = id;
     if (id == 7)
-        hp = std::min(100, hp + 25);
+        hp = std::min(100, hp + medkitHeal[difficulty]);
     else
         gun.apply(id);
     bonus = 1.1f;
@@ -264,33 +313,47 @@ void Game::grant(int id) {
 }
 
 void Game::hitLane() {
+    if (lane.items[0] < 0)
+        return;
     lane.flash = .07f;
     burst(lane.x, laneY() + 21, 3, 0xffc457);
     if (--lane.remaining)
         return;
     grant(lane.items[0]);
     burst(lane.x, laneY(), 20, 0x55edff);
-    // Keep previews valid even when the previous item fills a stat.
+    lane.items = {lane.items[1], lane.items[2], -1};
+    refreshLane();
+    lane.priceTarget(gun, waves.level);
+}
+
+void Game::refreshLane() {
+    // Simulate each purchase, including one that would fill the last stat.
     Weapon preview = gun;
-    for (int i = 0; i < 3; ++i) {
-        int id = i < 2 ? lane.items[i + 1] : -1;
-        if (id < 0 || !preview.available(id)) {
+    int previousId = -1;
+    for (int &id : lane.items) {
+        if (!preview.available(id) || id == previousId) {
             int choices[5], n = 0;
             for (int k = 0; k < 5; ++k)
-                if (preview.available(k) && (!i || k != lane.items[i - 1]))
+                if (preview.available(k) && k != previousId)
                     choices[n++] = k;
-            id = n ? choices[random(n)] : 0;
+            id = n ? choices[random(n)] : previousId;
         }
-        lane.items[i] = id;
+        if (!preview.available(id))
+            id = -1;
         preview.apply(id);
+        previousId = id;
     }
-    lane.priceTarget(gun, waves.level);
 }
 
 void UpgradeLane::priceTarget(const Weapon &gun, int wave) {
     // Lock the cost when the target reaches the front, even if a wave ends mid-target.
-    const float seconds = 2.5f + .4f * (wave - 1);
+    const float seconds = std::min(5.f, 2.5f + .2f * (wave - 1));
     remaining = cost = int(std::ceil(gun.rate * gun.pellets * seconds));
+}
+
+int Weapon::crateHits(bool coins) const {
+    // Lock the cost at spawn. Temporary boosts can help open the next crate.
+    return std::max(coins ? 6 : 3, int(std::ceil(rate * pellets * (coins ? 1.5f : .5f))));
 }
 
 void Game::supply() {
@@ -301,10 +364,14 @@ void Game::supply() {
     if (!crate.hits || crate.y >= line()) {
         if ((crate.delay -= step) > 0)
             return;
-        crate.x = random(2) ? 76 : 284;
+        crate.x = random(2) ? 53 : 307;
         crate.y = 55;
+        // Road-fixed objects would overlap for their entire trip. Mirror the newer one.
+        for (const auto &chest : chests)
+            if (chest.hits && chest.y - crate.y < 55 && std::abs(crate.x - chest.x) < 42)
+                crate.x = 360 - crate.x;
         crate.spread = !crate.spread;
-        crate.hits = 3;
+        crate.hits = crate.required = gun.crateHits(false);
         crate.delay = 10;
     }
 }
@@ -325,11 +392,16 @@ void Game::dropCoins() {
     for (auto &c : chests) {
         if (c.hits || c.rewardTime > 0)
             continue;
-        constexpr float route[] = {138, 220, 125, 190};
+        // Include the shoulders so sweeping the main crowd misses some chests.
+        constexpr float classicRoute[] = {106, 304, 56, 254};
+        constexpr float laneRoute[] = {138, 220, 125, 190};
+        const auto &route = laneMode ? laneRoute : classicRoute;
         int offset = waves.event == GoldRush ? int(waves.elapsed / 6.6f) : 0;
         c.x = route[(waves.level - 1 + offset) % 4];
         c.y = 55;
-        c.hits = CoinCrate::required;
+        if (crate.hits && crate.y - c.y < 55 && std::abs(crate.x - c.x) < 42)
+            c.x = 360 - c.x;
+        c.hits = c.required = gun.crateHits(true);
         c.reward = chestRewards[difficulty];
         chestDelay += waves.event == GoldRush ? 6.6f : 20;
         break;
@@ -538,8 +610,8 @@ void Game::collide() {
         auto &b = bullets[i];
         float dx = b.vx * step, dy = b.vy * step;
         float inv = 1 / (dx * dx + dy * dy);
-        if (!b.ricochet() && laneMode && !boss.active() && b.y >= laneY() + 22 &&
-            b.y + dy < laneY() + 22 &&
+        if (!b.ricochet() && laneMode && lane.items[0] >= 0 && !boss.active() &&
+            b.y >= laneY() + 22 && b.y + dy < laneY() + 22 &&
             std::abs(b.x + dx * ((laneY() + 22 - b.y) / dy) - lane.x) <= lane.halfWidth) {
             hitLane();
             bullets.erase(i);
@@ -704,8 +776,8 @@ void Game::collide() {
 void Game::update() {
     if (screen != Screen::Play)
         return;
-    time += step;
     ++run.ticks;
+    time = float(run.ticks) * step;
     ++total.ticks;
     int oldWave = waves.level, oldScore = score;
     victory -= step;
@@ -760,6 +832,10 @@ void Game::update() {
     record().score = std::max(record().score, score);
     if (oldWave != waves.level || oldScore != score)
         unlockAwards();
+    checkEvolution();
+}
+
+void Game::checkEvolution() {
     if (screen == Screen::Play && gun.tier() > mods.taken + 2) {
         // Draw without replacement. Chosen abilities occupy the front of the deck.
         int first = mods.taken * 2;

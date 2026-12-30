@@ -52,11 +52,17 @@ struct Boss {
     static constexpr bool due(int wave) { return wave >= 10 && wave % 5 == 0; }
     static BossKind at(int wave) { return BossKind(((wave - 10) / 5) % 6); }
     int haste = 0, attacker = BossLeft, rageDelay = 0, slams = 1;
-    bool heart = false;
+    bool heart = false, followUp = false;
+    bool paired() const { return kind == BossKind::Twins && slams == 2; }
+    bool callingFlanks() const {
+        return active() && kind == BossKind::Mother && tick >= lockOn && tick < strike;
+    }
     float width = 36;
     bool charging() const { return kind == BossKind::Juggernaut || kind == BossKind::Twins; }
     bool enraged() const { return kind == BossKind::Twins && parts != 5 && !rageDelay; }
     float strikeX(int i) const {
+        if (paired())
+            return partX(i ? BossRight : BossLeft);
         return std::clamp(aim, 35.f, 325.f) + (aim < 180 ? 1 : -1) * i * 72;
     }
     int recoverySkip() const;
@@ -70,7 +76,9 @@ struct Boss {
                                         : kind == BossKind::Behemoth ? 82
                                                                      : 42);
     }
-    float partY(int type) const { return kind == BossKind::Twins && type != attacker ? 186 : y; }
+    float partY(int type) const {
+        return kind == BossKind::Twins && !paired() && type != attacker ? 186 : y;
+    }
 };
 constexpr float roadSpeed = 52, roadPeriod = 96;
 enum Prop { Barrel, Car, Transformer, Barricade, Ammo };
@@ -146,8 +154,13 @@ struct Weapon {
         return int(std::upper_bound(std::begin(milestones), std::end(milestones), upgrades) -
                    milestones);
     }
-    int damage = 10, pellets = 1, pierce = 0;
+    static constexpr float maxDamage = 999999, maxRate = 32, maxSpeed = 1150;
+    static constexpr int maxPierce = 6;
+    float damage = 10;
+    int baseDamage() const { return int(damage + .5f); }
+    int pellets = 1, pierce = 0;
     float rate = 6, speed = 470;
+    int crateHits(bool coins) const;
     void apply(int choice);
     bool available(int choice) const;
 };
@@ -155,6 +168,7 @@ struct Crate {
     float x = 0, y = 0, delay = 6, boost = 0, flash = 0;
     int hits = 0;
     bool spread = false;
+    int required = 3;
 };
 constexpr float chainWindow = 2.2f, blastRadius = 72;
 struct Blast {
@@ -173,7 +187,7 @@ inline constexpr const char *eventNames[] = {
 struct Waves {
     Event event = Ordinary, upcoming = Ordinary, lastEvent = Ordinary;
     Formation shape = Cluster;
-    Pool<Arrival, 63> pack{};
+    Pool<Arrival, 82> pack{};
     int cursor = 0, packs = 0;
     float speed = 0;
     float spawn = 0, elapsed = 0, travel = 0;
@@ -189,14 +203,15 @@ struct UpgradeLane {
 struct Ambush {
     float delay = 5, open = 0;
     int side = 0, pending = 0;
+    bool both = false;
+    bool warns(int door) const { return (both || side == door) && (pending || open > 0); }
 };
 struct Record {
     int score = 0, wave = 0, coins = 0;
 };
 struct CoinCrate {
-    static constexpr int required = 6;
     float x = 0, y = 0, flash = 0, rewardTime = 0;
-    int hits = 0, reward = 0;
+    int hits = 0, reward = 0, required = 9;
 };
 inline constexpr const char *difficulties[] = {"EASY", "NORMAL", "HARD"};
 struct Finish {
@@ -247,6 +262,7 @@ struct Stats {
 inline constexpr float awardY(int i) {
     return -161 + 54 * i;
 }
+inline constexpr int medkitHeal[] = {25, 20, 15};
 inline constexpr int chestRewards[] = {1, 3, 5};
 inline constexpr float shopX(int index) {
     return 103 + 154 * (index % 2);
@@ -294,6 +310,12 @@ struct Game {
         return side < 0 ? line() * .42f : laneMode ? laneY() + 60 : line() * .54f;
     }
     void hitLane();
+    void refreshLane();
+    int rollUpgrade(const Weapon &weapon, int avoid, bool positiveOnly);
+    std::array<int, 2> reward{-1, -1};
+    void offerReward();
+    void claimReward(int i);
+    void checkEvolution();
     void grant(int id);
     void flank();
     void spawnZombie(float px, float py, Kind kind, float speed, float entryX = 0);
@@ -315,14 +337,16 @@ struct Game {
     float streakTime = 0;
     int multiplier() const { return std::min(5, 1 + streak / 5); }
     int shotCount() const { return gun.pellets + (crate.boost > 0 && crate.spread ? 2 : 0); }
-    int damage() const { return gun.damage * (crate.boost > 0 && !crate.spread ? 2 : 1); }
+    int damage() const { return gun.baseDamage() * (crate.boost > 0 && !crate.spread ? 2 : 1); }
     void supply();
     void kill(Zombie &z);
     Waves waves;
     Boss boss;
+    static constexpr int maxArmor = 3;
     int armor = 0;
     float victory = 0;
     void beginBoss();
+    void scheduleAttack(bool followUp = false);
     void addBossPart(int type, int hp);
     void updateBoss();
     void resolveBoss(int destroyed);
@@ -332,7 +356,7 @@ struct Game {
     int objects = 0;
     void placeObject();
     void scrollRoad();
-    int scaledHealth(int base) const;
+    int scaledHealth(int base, bool zombie = false) const;
     Pool<Zombie, 512> enemies;
     Pool<Bullet, 768> bullets;
     Pool<Spark, 220> sparks;
@@ -352,8 +376,8 @@ struct Game {
 };
 inline constexpr const char *labels[] = {"POWER",  "RAPID", "SPLIT",  "RAIL",
                                          "PIERCE", "HEAVY", "FRENZY", "MEDKIT"};
-inline constexpr const char *perks[] = {"+30% DMG",  "+25% RATE", "+1 SHOT",   "+30% SPEED",
-                                        "+1 PIERCE", "+65% DMG",  "+50% RATE", "+25 HP"};
-inline constexpr const char *costs[] = {"", "",          "-15% DMG", "+10% DMG",
-                                        "", "-20% RATE", "-15% DMG", ""};
+inline constexpr const char *perks[] = {"+1 DMG",    "+0.5 RATE", "+1 SHOT", "+85 SPEED",
+                                        "+1 PIERCE", "+3 DMG",    "+1 RATE", "+%d HP"};
+inline constexpr const char *costs[] = {"", "",          "-1 DMG", "+0.5 DMG",
+                                        "", "-0.5 RATE", "-1 DMG", ""};
 } // namespace mile

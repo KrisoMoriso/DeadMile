@@ -30,7 +30,7 @@ These instructions apply throughout this Android project. Keep the public README
 
 ## Design direction and backlog
 
-Sections 1, 5 and 9 document approved v1.3 gameplay, section 2 covers v1.4, section 3 covers v1.5 and sections 4, 7 and 8 cover v1.6. Preserve those rules and their regression checks in `checks.cpp` unless the owner requests changes. The other sections are proposals. Follow the owner's next request to choose what to implement. Normal difficulty feels good to the owner. Preserve that baseline and focus on giving players different decisions and memorable moments across runs. Keep horizontal aiming manual, rewards permanent and play fully offline. Avoid daily chores, expiring rewards, ads, accounts and artificial waiting.
+Sections 1, 5 and 9 document approved v1.3 gameplay, section 2 covers v1.4, section 3 covers v1.5 and sections 4, 7 and 8 cover v1.6. Preserve those rules and their regression checks in `checks.cpp` unless the owner requests changes. The other sections are proposals. Follow the owner's next request to choose what to implement. Prioritize Classic, especially Normal. Keep the focus on balance until the owner is happy with it. Keep horizontal aiming manual, rewards permanent and play fully offline. Avoid daily chores, expiring rewards, ads, accounts and artificial waiting.
 
 ### Suggested sequence
 
@@ -41,10 +41,23 @@ Sections 1, 5 and 9 document approved v1.3 gameplay, section 2 covers v1.4, sect
 | 1.4 | Approved. Weapon evolutions and build variety (2). |
 | 1.5 | Approved. Boss encounters (3). |
 | 1.6 | Approved. Changing environments, achievements and statistics (4, 7, 8). |
-| 1.6.1 | Approved. Six-boss rotation, revised event schedule and yellow Electric arcs. |
-| 1.7 | Overdrive and starting weapons (6, 10). |
+| 1.6.1 | Published. Six-boss rotation, revised event schedule and yellow Electric arcs. |
+| 2.0 | Approved. Includes the unpublished 1.6.2 balance work, tougher Normal zombies, scaled crates and revised bosses. |
+| Deferred | Overdrive and starting weapons (6, 10). |
 
 Check current code and tags before relying on this snapshot. No release or publication is scheduled automatically. GUIDE.md is a v1.4 reading guide and does not need routine updates.
+
+### v2.0 balance and simulation
+
+The owner gave the green light on 2026-12-30. Prioritize Classic. Keep Overdrive and starting weapons on hold. The previous Normal health wall appeared around 5:40, and Easy could hit the permanent damage ceiling around wave 30. Preserve 10 starting damage and 17 walker HP. After reaching wave 51 with only one damaging hit the owner approved a focus on sustained pressure. Easy should be relaxing but engaging, Normal should demand attention while allowing recovery, and Hard should punish lapses. All three need active movement. Treat run duration as a secondary metric. Never force a timed death.
+
+- The second wave 51 review led to the v2.0 candidate. Keep the existing horde sizes, speeds, linear gains, evolutions, boss health and unconditional armor. Normal zombie HP ramps toward +25% by wave five, bounded by Hard HP. Never deliberately force a gap-only escape on Normal. Coin chests now require 1.5 seconds of nominal primary fire and supply crates still cost 0.5 seconds. The v2.0 desktop comparison with movement prediction and boss baiting is in build/pressure/V2.md.
+- After the next playtest the owner approved smoother early progression. Scale pack sizes gradually from wave 1 to 15, with the original maximum size and minimum spacing. Medkits still enter the Classic pool at 75 HP or less, with unchanged odds. Restore 25/20/15 HP on Easy/Normal/Hard. The owner treats Dev sessions as disposable during updates. Keep the published app separate.
+- Keep the 20% Normal Classic density bonus after the introductory pack, with two or three specialists. Increase side pressure with occasional two-door ambushes and preserve the 0.85 second warning on both doors. Keep enemy speeds unchanged. Lane has less room and no medkits, so use smaller increases there.
+- Lock each crate's cost when it spawns. See README.md for the formula. Keep progress lights proportional and the crates fixed to the road. Keep bosses 50% tougher than the initial balance build at equal weapon DPS and difficulty. Shorten idle time without cutting attack warnings.
+- Use the fixed gains in README.md. Small percentage upgrades still reached the ceiling in under 40 minutes in simulations. Carry half points between upgrades. Filter capped choices, show MAX and handle zero or one offer safely. Preserve the Lane target price and progress across a boss. Lane retains its five weapon options.
+- Boss victories still grant armor and coins. Offer two distinct useful upgrades without penalties when possible. Count the chosen reward toward Mk milestones and refresh invalid paused offers. Keep the reward and evolution choices distinct across pause, resume and restart.
+- Compare changes with the portable simulator on the desktop before asking the owner for long playtests. Keep probes under ignored build/ and out of the APK. The initial local v1.6.2 reference is build/b162/REPORT.md and sim.cpp. See build/pressure/REPORT.md for the later pressure trials and their assumptions. Track damage and healing per five minutes, low health, armor spent, boss encounters, dodges, longest clean stretch and crates opened or missed. Compare deliberate targeting with incidental fire. Use the same seeds across versions, both modes and all difficulties. Compare stationary, Heavy/Frenzy, balanced, multishot and penetration strategies. Measure real deaths without immunity, including boss time. Separate projections from observed outcomes. The immunity-based endurance checks only verify game logic.
 
 ### 1. Special waves
 
@@ -64,15 +77,15 @@ Mk 2, 3 and 4 require 3, 10 and 40 weapon upgrades respectively. Medkits do not 
 
 ### 3. Boss fights
 
-Rotate the six bosses below from wave 10 every five waves in both modes. Keep the 1.2 second warning even as recovery gets shorter in later rotations. Preserve existing Apocalypse unlocks and boss mask bits. Pause gates and Lane progress until victory. Keep attack warnings visible with effects disabled. Victory grants three chests worth of coins and one stackable armor charge that blocks one hit. Armor resets on restart.
+Rotate the six bosses below from wave 10 every five waves in both modes. Randomize the first attack and subsequent recoveries. Preserve the full 1.2 second warning and locked target for each attack, including follow-ups. Preserve existing Apocalypse unlocks and boss mask bits. Pause gates and Lane progress until victory. Keep attack warnings visible with effects disabled. Victory grants three chests worth of coins and one armor charge up to a maximum of three. Each blocks one hit. Armor resets on restart.
 
-- **The Juggernaut** has two breakable shoulder plates, an exposed weak point and a telegraphed lane charge.
-- **The Mother** advances slowly while spawning smaller zombies, forcing the player to divide fire.
-- **The Convoy** is an armored vehicle overrun by zombies. Breaking individual sections releases hordes.
+- **The Juggernaut** has two breakable shoulder plates, an exposed weak point and a lane charge with a one-in-three chance of a second, separately aimed charge.
+- **The Mother** advances slowly while spawning smaller zombies. Warn on both doors before the second brood arrives from the sides.
+- **The Convoy** is an armored vehicle overrun by zombies. Each intact section releases two runners at lock-on. Breaking individual sections still releases hordes.
 
 - **The Spitter** drops ground-fixed acid. Side sacs control attack frequency and the open mouth takes double damage.
-- **The Twins** alternate charges. The survivor enrages after 1.5 seconds.
-- **The Behemoth** changes slam patterns as armor breaks and exposes its heart for the last quarter of health.
+- **The Twins** alternate charges and occasionally charge both lanes together. The survivor enrages after 1.5 seconds.
+- **The Behemoth** retargets a second slam, changes patterns as armor breaks and exposes its heart for the last quarter of health.
 
 ### 4. Changing environments
 

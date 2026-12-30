@@ -29,8 +29,8 @@ android {
         applicationId = "me.krisomoriso.zombies"
         minSdk = 26
         targetSdk = 37
-        versionCode = 8
-        versionName = "1.6.1"
+        versionCode = 9
+        versionName = "2.0"
     }
     externalNativeBuild {
         cmake {

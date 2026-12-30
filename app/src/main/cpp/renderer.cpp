@@ -323,14 +323,20 @@ void hero(float x, float y, float pulse, int tier, int color, int skin) {
     }
     box(x, y + 1, 4, 4, 0xff8741);
 }
-void gate(float x, float y, int id, Color c, bool hot) {
+void perkText(const Game &g, int id, float x, float y, float size, Color color) {
+    if (id == 7)
+        label(x, y, size, color, perks[id], medkitHeal[g.difficulty]);
+    else
+        text(x, y, perks[id], size, color);
+}
+void gate(const Game &g, float x, float y, int id, Color c, bool hot) {
     box(x, y, 152, 57, ink, 175);
     for (int k : {-1, 1})
         box(x + k * 75, y, 3, 59, c);
     box(x, y + 28, 152, hot ? 5 : 2, c);
     box(x, y - 20, 152, 17, c);
     text(x, y - 20, labels[id], 1.65f, ink);
-    text(x, y + 2, perks[id], 1.92f, white);
+    perkText(g, id, x, y + 2, 1.92f, white);
     text(x, y + 17, costs[id], 1.32f, id == 3 ? lime : 0xff9b8a);
     if (hot)
         for (int i = 0; i < 3; i++)
@@ -400,6 +406,27 @@ void evolutionMenu(const Game &g) {
     road(g.height, g.roadOffset, g.district());
     rect(0, 0, 360, g.height, ink, 205);
     label(180, m - 191, 1.8f, gold, "MK %d   /   WAVE %d", g.gun.tier(), g.waves.level);
+    if (g.reward[0] >= 0) {
+        text(180, m - 154, "BOSS REWARD", 3.42f, white, .28f);
+        text(180, m - 122, g.reward[1] < 0 ? "TAP TO CLAIM" : "PICK ONE FOR THIS RUN", 1.48f,
+             muted);
+        for (int i = 0; i < 2; ++i) {
+            int id = g.reward[i];
+            if (id < 0)
+                continue;
+            float y = m + cardY(i);
+            Color trim = i ? gold : sky;
+            box(180, y + 4, 304, 120, ink);
+            box(180, y, 304, 120, panel);
+            box(31, y, 6, 120, trim);
+            text(180, y - 25, labels[id], 2.7f, trim);
+            text(180, y + 8, perks[id], 2.2f, white);
+            text(180, y + 32, costs[id], 1.6f, lime);
+        }
+        label(180, m + 191, 1.55f, gold, "+%d COINS   /   ARMOR %d/3",
+              3 * chestRewards[g.difficulty], g.armor);
+        return;
+    }
     text(180, m - 154, "EVOLVE WEAPON", 3.42f, white, .28f);
     text(180, m - 122, "PICK ONE FOR THIS RUN", 1.48f, muted);
     for (int i = 0; i < 2; ++i) {
@@ -503,8 +530,8 @@ void results(const Game &g, float m) {
         label(180, m - 164, 1.3f, lime, "NEW BEST  %s%s%s", score ? " SCORE" : "",
               wave ? " WAVE" : "", coins ? " COINS" : "");
     statsGrid(g.run, m - 128);
-    label(180, m + 58, 1.42f, sky, "MK%d  %d DMG  %.1f/S  %d SHOTS", g.gun.tier(), g.gun.damage,
-          g.gun.rate, g.gun.pellets);
+    label(180, m + 58, 1.42f, sky, "MK%d  %d DMG  %.1f/S  %d SHOTS", g.gun.tier(),
+          g.gun.baseDamage(), g.gun.rate, g.gun.pellets);
     label(180, m + 78, 1.32f, muted, "SPEED %.0f   PIERCE %d", g.gun.speed, g.gun.pierce);
     for (int i = 0; i < g.mods.taken; i++) {
         auto &c = cards[g.mods.deck[i]];
@@ -675,7 +702,7 @@ void menu(Game &g) {
              g.laneMode ? sky : gold);
         text(180, m - 135, "PAUSED", 5, sky);
         label(180, m - 68, 3, white, "%06d", g.score);
-        label(180, m - 32, 1.8f, white, "WAVE %d", g.waves.level);
+        label(180, m - 32, 1.8f, white, "WAVE %d   /   ARMOR %d/3", g.waves.level, g.armor);
         records(g, m + 5);
         label(180, m + 27, 1.45f, gold, "%s  COINS %d  BEST %d", difficulties[g.difficulty],
               g.runCoins, g.record().coins);
@@ -695,7 +722,7 @@ void drawCrate(const Crate &c) {
     box(c.x, c.y, 26, 23, ink);
     text(c.x, c.y - 1, c.spread ? "+2" : "X2", 1.9f, trim);
     for (int i = -1; i <= 1; i++)
-        box(c.x + i * 10, c.y + 14, 8, 4, i + 1 < c.hits ? white : ink);
+        box(c.x + i * 10, c.y + 14, 8, 4, (i + 1) * c.required < 3 * c.hits ? white : ink);
 }
 void drawChest(const CoinCrate &c, float y) {
     box(c.x, y, 42, 40, ink);
@@ -705,8 +732,8 @@ void drawChest(const CoinCrate &c, float y) {
         box(c.x + 13 * k, y - 3, 4, 30, gold);
     box(c.x, y - 4, 18, 18, ink);
     coin(c.x, y - 4);
-    for (int i = 0; i < CoinCrate::required; i++)
-        box(c.x - 15 + 6 * i, y + 16, 4, 4, i < c.hits ? gold : panel);
+    for (int i = 0; i < 6; i++)
+        box(c.x - 15 + 6 * i, y + 16, 4, 4, i * c.required < 6 * c.hits ? gold : panel);
     box(c.x, y - 28, 42, 14, ink);
     label(c.x, y - 28, 1.38f, gold, "+%d", c.reward);
 }
@@ -726,11 +753,15 @@ void shockwave(const Blast &b) {
 }
 void drawLane(const Game &g) {
     auto &l = g.lane;
+    if (l.items[0] < 0)
+        return;
     float x = l.x, y = g.laneY();
     rect(x - 34, 68, 68, g.line() - 68, 0x163948, 160);
     for (int k : {-1, 1})
         rect(x + 34 * k, 68, 2, g.line() - 68, sky, 140);
     for (int i = 2; i >= 0; --i) {
+        if (l.items[i] < 0)
+            continue;
         float cy = y - i * 50;
         Color trim = i ? muted : l.flash > 0 ? white : gold;
         box(x, cy, 68, 46, trim);
@@ -756,7 +787,7 @@ void drawLane(const Game &g) {
 void buildings(const Game &g) {
     const auto &a = g.ambush;
     for (int side : {-1, 1}) {
-        bool open = a.side == side && (a.pending || a.open > 0);
+        bool open = a.warns(side) || g.boss.callingFlanks();
         float y = g.doorY(side);
         float x = 180 + side * 169;
         box(x, y, 29, 100, ink);
@@ -782,7 +813,7 @@ void weaponPanel(const Game &g) {
     const int upgrade = g.bonus > 0 ? g.selected : -1;
     auto tile = [&](float x, float width, const char *title, bool highlight) {
         box(x, 74, width, 38, highlight ? 0x375142 : panel);
-        text(x, 64, title, 1.32f, highlight ? lime : 0xb5c9db);
+        text(x, 64, title, std::strlen(title) > 6 ? .96f : 1.32f, highlight ? lime : 0xb5c9db);
         return highlight ? lime : white;
     };
     box(25, 74, 38, 38, panel);
@@ -792,13 +823,15 @@ void weaponPanel(const Game &g) {
     else
         text(25, 82, "MAX", 1.35f, lime);
 
-    Color dmg = tile(84, 74, "DMG", upgrade == 0 || upgrade == 5 || upgrade == 3);
+    Color dmg = tile(84, 74, gun.damage >= Weapon::maxDamage ? "DMG MAX" : "DMG",
+                     upgrade == 0 || upgrade == 5 || upgrade == 3);
     float size = g.damage() >= 1000000 ? 1.65f : g.damage() >= 100000 ? 1.9f : 2.1f;
-    label(84, 81, size, g.damage() > gun.damage ? gold : dmg, "%d", g.damage());
-    Color rate = tile(151, 54, "RATE/S", upgrade == 1 || upgrade == 6);
+    label(84, 81, size, g.damage() > gun.baseDamage() ? gold : dmg, "%d", g.damage());
+    Color rate = tile(151, 54, gun.rate >= Weapon::maxRate ? "RATE MAX" : "RATE/S",
+                      upgrade == 1 || upgrade == 6);
     label(151, 81, 2.1f, rate, "%.1f", gun.rate);
 
-    tile(209, 56, "SHOTS", upgrade == 2);
+    tile(209, 56, gun.pellets == Weapon::maxPermanentShots ? "SHOTS MAX" : "SHOTS", upgrade == 2);
     const int shots = g.shotCount();
     const int slots = std::max(Weapon::maxPermanentShots, shots);
     const float pitch = 48.f / slots;
@@ -811,9 +844,11 @@ void weaponPanel(const Game &g) {
             box(x, 81, pitch - 7, 12, ink);
     }
 
-    Color speed = tile(267, 54, "SPEED", upgrade == 3);
+    Color speed =
+        tile(267, 54, gun.speed >= Weapon::maxSpeed ? "SPEED MAX" : "SPEED", upgrade == 3);
     label(267, 81, 2.1f, speed, "%.0f", gun.speed);
-    Color pierce = tile(326, 58, "PIERCE", upgrade == 4);
+    Color pierce =
+        tile(326, 58, gun.pierce == Weapon::maxPierce ? "PIERCE MAX" : "PIERCE", upgrade == 4);
     label(326, 81, 2.1f, pierce, "%d", gun.pierce);
 }
 void roadObject(const RoadObject &p, float dt) {
@@ -1025,7 +1060,7 @@ void drawTarget(const Zombie &z, const Boss &b) {
             box(x + s * 19, y + 15, 6, 15, white);
             box(x + s * 7, y + 20, 10, 9, ink);
         }
-        if (b.attacker == z.type)
+        if (b.paired() || b.attacker == z.type)
             box(x, y - 30, 18, 4, red);
     } else if (kind == BossKind::Spitter) {
         if (z.type == BossCore) {
@@ -1076,7 +1111,10 @@ void bossBanner(Game &g) {
         hp += b.unit;
     box(180, 113, 284, 30, ink);
     label(180, 108, 1.43f, white, "%s  /  %s", bossNames[int(b.kind)],
-          b.kind == BossKind::Spitter    ? (b.warning() ? "MOUTH X2" : "SACS SLOW ACID")
+          b.followUp          ? (b.kind == BossKind::Juggernaut ? "SECOND CHARGE" : "SECOND SLAM")
+          : b.paired()        ? "DOUBLE CHARGE"
+          : b.callingFlanks() ? "BOTH DOORS"
+          : b.kind == BossKind::Spitter  ? (b.warning() ? "MOUTH X2" : "SACS SLOW ACID")
           : b.kind == BossKind::Twins    ? (b.rageDelay   ? "FINISH NOW"
                                             : b.enraged() ? "ENRAGED"
                                                           : "SPLIT FIRE")
@@ -1192,8 +1230,12 @@ void battle(Game &g, float fraction) {
         label(n.x, n.y + dt * 54, n.critical ? 1.8f : 1.3f, n.critical ? red : white, "%d",
               n.value);
     if (gateY > 0) {
-        gate(99, gateY, g.left, sky, player < 180);
-        gate(261, gateY, g.right, gold, player >= 180);
+        if (g.right < 0)
+            gate(g, 180, gateY, g.left, sky, true);
+        else {
+            gate(g, 99, gateY, g.left, sky, player < 180);
+            gate(g, 261, gateY, g.right, gold, player >= 180);
+        }
     }
     if (g.goldTime > 0)
         text(g.goldX, std::max(106.f, g.goldY - 35 * (1 - g.goldTime)), "+1", 2, gold);
@@ -1254,7 +1296,9 @@ void battle(Game &g, float fraction) {
         rect(14, 50, 92 * g.streakTime / chainWindow, 2, c);
     }
     if (g.bonus > 0)
-        text(168, 43, perks[g.selected], 1.5f, lime);
+        perkText(g, g.selected, 168, 43, 1.5f, lime);
+    else if (g.laneMode && !g.boss.active() && g.lane.items[0] < 0)
+        text(168, 43, "LANE MAX", 1.28f, sky);
     else if (g.laneMode && !g.boss.active())
         label(168, 43, 1.28f, sky, "%s %d HITS", labels[g.lane.items[0]], g.lane.remaining);
     else if (g.crate.boost > 0)
@@ -1272,8 +1316,8 @@ void battle(Game &g, float fraction) {
         bossBanner(g);
     else if (g.victory > 0) {
         box(180, 112, 282, 26, ink);
-        label(180, 112, 1.46f, sky, "BOSS DOWN  +%d COINS  +1 ARMOR",
-              3 * chestRewards[g.difficulty]);
+        label(180, 112, 1.46f, sky, "BOSS DOWN  +%d COINS  ARMOR %d/3",
+              3 * chestRewards[g.difficulty], g.armor);
     } else if (Boss::due(g.waves.level + 1) && g.waves.elapsed >= 17) {
         box(180, 112, 282, 26, ink);
         label(180, 112, 1.65f, red, "BOSS  /  %s  %d", bossNames[int(Boss::at(g.waves.level + 1))],

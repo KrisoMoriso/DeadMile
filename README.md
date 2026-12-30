@@ -18,11 +18,11 @@ Both modes use 20-second waves between boss fights. Choose a difficulty on the m
 
 | Difficulty | Enemy behavior | Coins per chest |
 | --- | --- | --- |
-| Easy | Original v1.1 combat tuning | 1 |
+| Easy | Slowest packs, shortest pursuit and gentlest health growth | 1 |
 | Normal | Faster packs, earlier pursuit and more health per wave | 3 |
 | Hard | Fastest packs, longest pursuit and steepest health growth | 5 |
 
-A gold coin chest travels down the road once per non-boss wave, or three times during Gold Rush. Land six projectiles before it passes to bank the reward. The six lights show how many hits remain. The counter beside the pause button tracks this run. Your wallet carries over between runs, modes and difficulties.
+A gold coin chest travels down the road once per non-boss wave, or three times during Gold Rush. Open it before it passes to bank the reward. The six lights show the fraction of durability remaining. The counter beside the pause button tracks this run. Your wallet carries over between runs, modes and difficulties.
 
 Open **Locker** and select **Suits** or **Weapons**. Tap an item to preview it with your other equipped piece. **Buy + Equip** spends coins once. Switching between owned items is free. Cosmetics change the appearance of the survivor, weapon and tracers without changing combat stats. Previous purchases, wallet balances and coin records carry over.
 
@@ -41,14 +41,28 @@ Each item is priced separately. Crate counts assume Normal difficulty and a star
 
 | Mode | How to upgrade | Trade-off |
 | --- | --- | --- |
-| **Classic Gates** | Move into one of two gates as it reaches the survivor. Shoot supply crates three times for a six-second boost. | Choose between two bonuses while keeping a safe route through the crowd. |
+| **Classic Gates** | Move into one of two gates as it reaches the survivor. Shoot supply crates for a six-second boost. | Choose between two bonuses while keeping a safe route through the crowd. |
 | **Upgrade Lane** | Shoot the lowest target in the right-hand stack. The upper two show what comes next. | Spend time firing into the stack or move away to clear enemies. Partial progress stays. |
 
-Drag anywhere to steer. A purple helmet marks a heavy, orange runners move quickly, and red door lights give 0.85 seconds of warning before a side ambush. Kill enemies within 2.2 seconds of each other to keep a streak alive. The multiplier reaches 5× at 20 kills.
+Drag anywhere to steer. A purple helmet marks a heavy, orange runners move quickly, and red door lights give 0.85 seconds of warning before a side ambush. Watch both doors from wave 3 onward. They can open together. Kill enemies within 2.2 seconds of each other to keep a streak alive. The multiplier reaches 5× at 20 kills.
 
-- **Split** adds a projectile at the cost of 15% damage. At three permanent shots, Split stops appearing.
+Weapons start at 10 damage against 17 HP walkers. Upgrades add fixed amounts. Normal zombies gain up to 25% extra health over the first five waves, limited by Hard health while the two curves are close. Enemy health keeps rising, with gentler acceleration after wave 31. Horde sizes grow gradually over the first 15 waves. Classic puts more pressure on steering through dense packs. After the opening group, ordinary packs carry one or two specialists on Easy, two or three on Normal and three on Hard. Lane has fewer specialists to account for the narrower approach. A run ends when you run out of health.
+
+| Upgrade | Gain | Cost |
+| --- | --- | --- |
+| Power | +1 damage | — |
+| Rapid | +0.5 volleys/s | — |
+| Split | +1 shot | −1 damage |
+| Rail | +85 speed and +0.5 damage | — |
+| Pierce | +1 penetration | — |
+| Heavy | +3 damage | −0.5 volleys/s |
+| Frenzy | +1 volley/s | −1 damage |
+| Medkit | Classic at 75 HP or below grants +25 HP on Easy, +20 on Normal and +15 on Hard | — |
+
+- **Damage** retains half points between upgrades. The HUD shows the rounded damage a bullet deals before special effects. Permanent shots stop at three, penetration at six, fire rate at 32 volleys/s and projectile speed at 1,150.
+- **Crate durability** locks when a crate appears. Multiply permanent volleys per second by permanent shot count, then by 1.5 for coins or 0.5 for supplies. Round up with a minimum of six hits for coins and three for supplies. At 20 volleys per second and three shots, a chest costs 90 hits and a supply crate costs 30. Temporary boosts never raise those costs.
 - **Classic crates** add two shots (cyan) or double damage (gold) for six seconds. Cyan shots stack on top of permanent shots for up to five per volley. The SHOTS meter shows permanent shots in green and temporary shots in cyan.
-- **Lane targets** start at 15 hits. Each projectile contributes one hit regardless of damage or penetration. When a new target becomes active, its price locks at `ceil(volleys per second × projectiles per volley × (2.5 + 0.4 × completed waves))`. This keeps faster weapons from clearing the entire queue in seconds.
+- **Lane targets** start at 15 hits. Each projectile contributes one hit regardless of damage or penetration. The price locks when a target becomes active at `ceil(volleys per second × projectiles per volley × min(5, 2.5 + 0.2 × completed waves))`. Lane has a gentler health curve to account for time spent shooting targets.
 - **Weapon tiers** change the gun model at 3, 10 and 40 weapon upgrades. The Mk tile shows your progress. Medkits do not count.
 
 ### Weapon evolutions
@@ -95,16 +109,18 @@ Bosses arrive on wave 10 and every five waves thereafter. The fight lasts until 
 
 | First wave | Boss | How to fight |
 | --- | --- | --- |
-| 10 | Juggernaut | Break both gold shoulder plates to expose the red core. Sidestep the charge once the lane locks. |
-| 15 | The Mother | Focus on the pink core while clearing the small zombies she releases. Dodge her marked strike. |
-| 20 | The Convoy | Destroy all three moving sections. Each broken section releases a pack, including the last one. |
+| 10 | Juggernaut | Break both gold shoulder plates to expose the red core. Sidestep the charge once the lane locks. Watch for a second charge with a fresh target. |
+| 15 | The Mother | Focus on the pink core while clearing the small zombies she releases. Both side doors light up before a second group flanks you during her strike. |
+| 20 | The Convoy | Destroy all three moving sections. Each surviving section sends out two runners when the attack locks on. Each broken section releases a pack, including the last one. |
 | 25 | The Spitter | Hit the open mouth for double damage. Breaking the side sacs reduces the number and frequency of acid pools. |
-| 30 | The Twins | Dodge alternating charges. Weaken both, then finish the second within 1.5 seconds before it enrages. |
-| 35 | The Behemoth | Break three armor plates. Dodge changing slam patterns and target the exposed heart for the last quarter of health. |
+| 30 | The Twins | Dodge alternating charges and watch for both lanes lighting up together. Weaken both, then finish the second within 1.5 seconds before it enrages. |
+| 35 | The Behemoth | Break three armor plates. Move again after the first slam as the second targets your new position. Aim for the exposed heart in the last quarter. |
 
-Later rotations shorten recovery by up to one second. The warning before each attack still lasts 1.2 seconds.
+The first attack and the recovery between attacks vary in timing. Once a warning appears, the target stays fixed for the full 1.2 seconds. Follow-up attacks get their own warning.
 
-The rotation repeats from wave 40. Boss health depends on difficulty and your permanent weapon damage, fire rate and shot count at entry. Temporary boosts and evolutions add firepower without increasing boss health. Each victory banks **3, 9 or 15 coins** on Easy, Normal or Hard and adds **one armor charge** for this run. Each charge blocks one hit. The cyan outline shows when you have armor.
+The rotation repeats from wave 40. Boss health depends on difficulty and your permanent weapon damage, fire rate and shot count at entry. Temporary boosts and evolutions add firepower without increasing boss health. Each victory banks **3, 9 or 15 coins** on Easy, Normal or Hard and adds **one armor charge** for this run. Carry up to three charges. Each blocks one hit. The cyan outline shows when you have armor and the pause screen shows your count. Higher difficulties and later rotations shorten the average recovery time.
+
+After a victory, choose one of two upgrades without penalties from Power, Rapid, Rail and Pierce. The game pauses while you choose. Capped upgrades drop out of the pool. If only one remains, tap to claim it. If none remain, play continues automatically. The reward counts toward weapon tiers and keeps your current Lane progress.
 
 ### Districts
 

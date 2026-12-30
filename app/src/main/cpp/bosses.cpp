@@ -25,13 +25,15 @@ void Game::addBossPart(int type, int health) {
 void Game::beginBoss() {
     boss = {};
     boss.kind = Boss::at(waves.level);
-    boss.haste = std::min(60, ((waves.level - 10) / 30) * 12);
+    // Spend less time idle before the first and subsequent attacks. Never skip windup.
+    boss.haste = 30 + 18 * difficulty + std::min(36, ((waves.level - 10) / 30) * 6);
+    scheduleAttack();
     if (boss.kind == BossKind::Juggernaut)
         boss.width = 61;
     waves.elapsed = 0;
     // Lock durability at entry. Temporary crate boosts and evolutions are free advantages.
-    const float dps = gun.damage * gun.rate * gun.pellets;
-    boss.unit = int(dps * (2.5f + .5f * difficulty));
+    const float dps = gun.baseDamage() * gun.rate * gun.pellets;
+    boss.unit = int(dps * (3.75f + .75f * difficulty));
     if (boss.kind == BossKind::Spitter) {
         addBossPart(BossLeft, boss.unit / 2);
         addBossPart(BossRight, boss.unit / 2);
@@ -59,14 +61,25 @@ void Game::releasePack(float px, float py, int count) {
     }
 }
 
+void Game::scheduleAttack(bool followUp) {
+    auto &b = boss;
+    b.followUp = followUp;
+    b.slams = 1;
+    // Sample once before targeting. A follow-up still gets the entire visible warning.
+    int skip = b.active() ? b.recoverySkip() : b.haste;
+    int first = std::max(0, skip - 40);
+    int last = std::min(Boss::lockOn - 12, skip + 40);
+    b.tick = followUp ? Boss::lockOn - 12 - random(13) : first + random(last - first + 1);
+}
+
 void Game::updateBoss() {
     auto &b = boss;
     b.previousX = b.x;
     b.previousY = b.y;
     if (b.rageDelay && --b.rageDelay == 0)
-        b.tick = b.recoverySkip();
+        scheduleAttack();
     if (!b.rageDelay && ++b.tick >= Boss::cycle) {
-        b.tick = b.recoverySkip();
+        scheduleAttack(b.kind == BossKind::Juggernaut && !b.followUp && random(3) == 0);
         if (b.kind == BossKind::Twins && b.parts == 5)
             b.attacker = b.attacker == BossLeft ? BossRight : BossLeft;
     }
@@ -81,9 +94,11 @@ void Game::updateBoss() {
         }
     bool jug = b.kind == BossKind::Juggernaut;
     if (b.tick < Boss::lockOn) {
-        if (jug)
-            b.x = std::clamp(b.x + std::clamp(x - b.x, -25 * stride, 25 * stride), 86.f, 274.f);
-        else if (b.kind == BossKind::Twins) {
+        if (jug) {
+            float speed = b.followUp ? 480 : 25;
+            b.x =
+                std::clamp(b.x + std::clamp(x - b.x, -speed * stride, speed * stride), 86.f, 274.f);
+        } else if (b.kind == BossKind::Twins) {
             float delta = x - b.partX(b.attacker);
             float speed = b.enraged() ? 265 : 110;
             b.x += std::clamp(delta, -speed * stride, speed * stride);
@@ -96,6 +111,15 @@ void Game::updateBoss() {
     }
     if (b.tick == Boss::lockOn) {
         b.aim = jug ? b.x : b.kind == BossKind::Twins ? b.partX(b.attacker) : x;
+        if (b.kind == BossKind::Twins && b.parts == 5 && random(3) == 0)
+            b.slams = 2;
+        if (b.kind == BossKind::Convoy) {
+            // Runners spill out of surviving sections while the strike is telegraphed.
+            for (int type = BossLeft; type <= BossRight; ++type)
+                if (b.parts & (1 << (type - BossLeft)))
+                    for (int side : {-1, 1})
+                        spawnZombie(b.partX(type) + side * 10, b.y + 24, Runner, 186 + random(32));
+        }
         if (b.kind == BossKind::Behemoth) {
             int broken = 3 - std::popcount(unsigned(b.parts));
             b.slams = b.heart ? 3 : broken == 0 ? 1 : 2;
@@ -111,8 +135,15 @@ void Game::updateBoss() {
         b.y = 186 + (line() - 186) * travel;
     } else if (b.kind == BossKind::Mother) {
         b.y = std::min(line() - 160, b.y + 11 * stride);
-        if (b.tick == 80 || b.tick == 220)
+        if (b.tick == Boss::lockOn - 10)
             releasePack(b.x, b.y + 26, 5);
+        // The second brood uses both doors, lit for the entire windup.
+        if (b.tick == Boss::strike)
+            for (int i = 0; i < 5; ++i) {
+                int side = i % 2 ? 1 : -1;
+                spawnZombie(180 + side * 168, doorY(side) - 12 * (i / 2), Small, 110 + random(36),
+                            180 + side * (55 + random(50)));
+            }
     }
     if (b.tick == (b.charging() ? Boss::impact : Boss::strike)) {
         if (b.kind == BossKind::Spitter) {
@@ -131,6 +162,9 @@ void Game::updateBoss() {
         shake = std::max(shake, .1f);
         cues |= Boom;
     }
+    // Retarget after the first slam. No chains beyond the second strike.
+    if (b.kind == BossKind::Behemoth && b.tick == Boss::strike + 12 && !b.followUp)
+        scheduleAttack(true);
     waves.elapsed += step;
     for (auto &z : enemies)
         if (z.type >= BossLeft) {
@@ -169,6 +203,7 @@ void Game::resolveBoss(int destroyed) {
     if (b.kind == BossKind::Twins && b.parts) {
         b.attacker = b.parts == 1 ? BossLeft : BossRight;
         b.rageDelay = 90;
+        b.slams = 1;
         b.tick = 0;
         b.y = 186;
     }
@@ -176,8 +211,8 @@ void Game::resolveBoss(int destroyed) {
         return;
     if (b.kind == BossKind::Behemoth && !b.heart) {
         b.heart = true;
-        b.tick = b.recoverySkip();
         addBossPart(BossCore, b.unit);
+        scheduleAttack();
         return;
     }
     if (b.kind == BossKind::Juggernaut && !(destroyed & Boss::coreMask)) {
@@ -190,10 +225,11 @@ void Game::resolveBoss(int destroyed) {
     total.bossMask |= 1 << int(b.kind);
     if (!wounded)
         total.cleanWave = std::max<int64_t>(total.cleanWave, waves.level + 1);
-    ++armor;
+    armor = std::min(armor + 1, maxArmor);
     victory = 2.5f;
     waves.elapsed = 0;
     ++waves.level;
+    offerReward();
     record().wave = std::max(record().wave, waves.level);
 }
 } // namespace mile
