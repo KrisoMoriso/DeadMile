@@ -71,7 +71,7 @@ adb install -r app/build/outputs/apk/dev/app-dev.apk
 adb shell am start -W -n me.krisomoriso.zombies.dev/me.krisomoriso.zombies.MainActivity
 ```
 
-The optimized dev variant and debuggable debug variant share the Dev package and local signing key. Updating an installed copy requires the same signing certificate. The project reuses `.gradle/android/debug.keystore` when present. Keep signing keys private. Gradle produces an unsigned release APK. The maintainer signs it separately before publishing on GitHub.
+Use `dev` for optimized playtesting and `debug` for breakpoints and the performance overlay. Both install as **Dead Mile Dev** and share saves. The published game keeps its own progress.
 
 <details>
 <summary>Desktop checks and Android tests</summary>
