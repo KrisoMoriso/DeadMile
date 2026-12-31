@@ -23,7 +23,7 @@ These instructions apply throughout this Android project. Keep the public README
 ## Engineering constraints
 
 - Keep the game offline, portrait, API 26+, C++20 and OpenGL ES 3.0. Keep Android lifecycle, input, audio and preferences in Java. Keep gameplay portable and independent of Android headers.
-- Maintain straight-ahead fire, three permanent shots plus up to two temporary crate shots, irregular hordes, and separate Classic and Lane records for each difficulty unless the user requests changes. Keep upgrade effects, displayed values, tests and README in sync.
+- Maintain straight-ahead fire, three permanent shots plus up to two temporary crate shots, irregular hordes, and separate Classic and Lane records for each difficulty unless the user requests changes. Keep upgrade effects, displayed values, tests, README and docs/playing.md in sync.
 - Keep the simulation on the GL thread at 60 fixed steps per second. Use display callbacks and on-demand rendering with 60 FPS by default and optional 30 and 120 FPS targets. Stop work in the background. Avoid busy loops, wake locks, services and unnecessary JNI calls.
 - Keep entity storage bounded and contiguous, collisions spatially partitioned and rendering batched. Profile before adding workers or trading clarity for optimization. Distinguish CPU submission time from GPU execution and sustained power measurements.
 - When changing the packed JNI result, check both `native-lib.cpp` and `MainActivity.java`. Verify mode switching, pause, restart and record persistence after changes to session state.
@@ -42,10 +42,10 @@ Sections 1, 5 and 9 document approved v1.3 gameplay, section 2 covers v1.4, sect
 | 1.5 | Approved. Boss encounters (3). |
 | 1.6 | Approved. Changing environments, achievements and statistics (4, 7, 8). |
 | 1.6.1 | Published. Six-boss rotation, revised event schedule and yellow Electric arcs. |
-| 2.0 | Approved. Includes the unpublished 1.6.2 balance work, tougher Normal zombies, scaled crates and revised bosses. |
+| 2.0 | Published and feature complete. Includes the 1.6.2 balance work, tougher Normal zombies, scaled crates and revised bosses. |
 | Deferred | Overdrive and starting weapons (6, 10). |
 
-Check current code and tags before relying on this snapshot. No release or publication is scheduled automatically. GUIDE.md is a v1.4 reading guide and does not need routine updates.
+Check current code and tags before relying on this snapshot. No release or publication is scheduled automatically. GUIDE.md is a v2.0 reading guide and does not need routine updates.
 
 ### v2.0 balance and simulation
 
@@ -73,7 +73,7 @@ Announce a random event three seconds before waves 5, 12, 17, 22 and every five 
 
 ### 2. Weapon evolutions
 
-Mk 2, 3 and 4 require 3, 10 and 40 weapon upgrades respectively. Medkits do not count. In both modes pause for a choice at Mk 3 and Mk 4, with four distinct offers across the run. The two chosen abilities stack until restart. Keep primary fire straight and prevent secondary effects from farming Lane or crate hits. See README.md for the seven abilities.
+Mk 2, 3 and 4 require 3, 10 and 40 weapon upgrades respectively. Medkits do not count. In both modes pause for a choice at Mk 3 and Mk 4, with four distinct offers across the run. The two chosen abilities stack until restart. Keep primary fire straight and prevent secondary effects from farming Lane or crate hits. See docs/playing.md for the seven abilities.
 
 ### 3. Boss fights
 
