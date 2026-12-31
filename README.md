@@ -38,7 +38,17 @@ The game uses **C++20, the Android NDK and OpenGL ES 3.0**. A small Java layer h
 
 For a first read, open **[Reading Dead Mile](GUIDE.md)**. Follow a finger drag from Java into C++, step through a bomber chain in GDB, or trace a [boss attack](app/src/main/cpp/bosses.cpp) from its warning to impact.
 
-## Performance on a phone
+### How I worked with Codex
+
+I chose the native C++ architecture, set the constraints for offline play, battery use and memory, and directed performance testing. I used OpenAI Codex to implement features, write regression tests and run simulations.
+
+I kept design discussions separate from implementation. Once I settled on a design, development happened on a dedicated `feature` branch. I required automated checks, hands-on playtesting and my approval before merging gameplay changes into `main`.
+
+One playtest changed how the weapon works. I could survive for minutes without steering because multishot covered most of the road. I narrowed the spread and capped permanent volleys at three shots, keeping five as a temporary crate reward. That brought aiming back into the game.
+
+I also decided which optimizations to leave out. In a [road-rendering experiment](docs/performance-v2.0.md#presentation-and-graphics-comparison), drawing only the visible strips along the asphalt halved estimated geometry coverage in Normal Classic. On my phone, frames finished sooner at 30 and 120 FPS, but the results at the default 60 FPS were inconsistent and slower on average. I kept the original renderer pending a repeatable improvement at 60 FPS.
+
+## Performance on the Samsung Galaxy S25 FE
 
 Battery use was a design constraint from the start. The default is **60 FPS**. Choose **30 FPS** for Eco or **120 FPS** for High on compatible displays.
 
@@ -48,7 +58,7 @@ Battery use was a design constraint from the start. The default is **60 FPS**. C
 | Whole-phone current at 120 FPS | 288 mA |
 | Whole-phone current on the idle home screen | 179 mA |
 
-These are short tests on one Android phone. Presentation rates come from a separate EGL timing test comparing two road-rendering variants. The unplugged battery test used the same brightness for three minutes of scripted gameplay and three minutes on the launcher, with sound off and effects on. The difference was **109 mA**. Display content and background activity also affect the readings.
+These results come from short tests on one device. Presentation rates come from a separate EGL timing test comparing two road-rendering variants. The unplugged battery test used the same brightness for three minutes of scripted gameplay and three minutes on the launcher, with sound off and effects on. The difference was **109 mA**. Display content and background activity also affect the readings.
 
 [Read the full audit, test conditions and limitations →](docs/performance-v2.0.md)
 

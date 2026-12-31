@@ -14,6 +14,8 @@ Base commit b6ed85e. All instrumentation and alternative rendering code stayed u
 
 ## Device protocol
 
+All phone measurements in this audit used a Samsung Galaxy S25 FE.
+
 The unplugged run uses three consecutive 100-second segments with caps of 60, 30 and 120. It resets the simulation to the same Normal Classic wave 31 seed, patterned horizontal steering, late-game weapon, Critical and Electric, restoring HP each tick. This synthetic route allows reproducible comparison without modifying any personal runs. It is not a battery life forecast. Charge, current, voltage, system thermal status, battery temperature, app CPU time, ART counters and display refresh are sampled about every five seconds. The logger adds work and allocations. The first few seconds around each switch are excluded for power samples. The frame log records fixed steps, GL thread timestamps and instance counts. Native durations are elapsed wall time on the submitting thread and include stalls. They exclude Java, swap and GPU completion.
 
 The separate connected graphics test alternates the current road (A) and narrow strips (B) in five-second ABBA blocks per target. It replays the same five seconds of the wave at each block. EGL frame IDs link submission with rendering completion and display presentation timestamps when supported. A fence interval includes driver queuing and swap overhead and does not isolate GPU execution. The phone can vary clocks. No direct battery saving can be inferred from this short connected test.
